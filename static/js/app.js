@@ -64,6 +64,9 @@ print(calculate_total([]))
     diffMode: 'visual',
     archOverviewData: null,
     pendingSuggestion: null,
+    pendingAlerts: [],
+    selectedAlertId: null,
+    userInitiatedZip: false,
     lastAutoCheckedHash: new Map(),
     liveAutoFixTimer: null,
     localBatchTimer: null,
@@ -267,15 +270,26 @@ print(calculate_total([]))
   }
 
   function showSuggestionDialog({ title, tags = [], summary, bullets = [], proceedLabel = 'Proceed & Apply', onProceed }) {
-    state.pendingSuggestion = onProceed;
-    $('suggestionModalTitle').textContent = title || 'Hands-Free Studio Suggestion';
-    $('suggestionBadgeRow').innerHTML = tags.map((t) => `<span class="sug-tag">${esc(t)}</span>`).join('');
-    $('suggestionSummaryText').textContent = summary || '';
-    $('suggestionDetailsList').innerHTML = bullets.length
-      ? bullets.map((b) => `<div>• ${esc(b)}</div>`).join('')
-      : '<div>Ready to apply recommended upgrade across your workspace.</div>';
-    $('proceedSuggestionBtn').textContent = proceedLabel;
-    $('suggestionConfirmModal').classList.remove('hidden');
+    const firstFile = [...state.files.values()].find((f) => /html|css|js|py/i.test(f.name)) || [...state.files.values()][0];
+    const alertItem = {
+      id: `alert_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      projectId: state.projectId,
+      title: title || 'Pending Suggestion',
+      tags,
+      summary: summary || '',
+      bullets: bullets || [],
+      proceedLabel: proceedLabel || 'Approve & Apply',
+      targetPath: firstFile ? firstFile.name : '',
+      beforeText: firstFile ? (firstFile.original ?? firstFile.content) : '',
+      afterText: firstFile ? `${firstFile.content}\n/* Suggested: ${(bullets[0] || summary || 'Polish').replace(/\*\//g, '')} */` : '',
+      onProceed,
+      createdAt: new Date().toISOString(),
+    };
+    state.pendingAlerts = [alertItem, ...state.pendingAlerts.slice(0, 14)];
+    state.selectedAlertId = alertItem.id;
+    updateDiffBadgeCount();
+    if (state.studioView === 'history') renderHistoryView();
+    logTerminal(`🔔 New pending alert: ${alertItem.title} — inspect & approve under History & Alerts.`, 'sys');
   }
 
   async function triggerHandsFreeRepoOnboarding(sourceLabel = 'repository') {
@@ -480,11 +494,19 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   function updateDiffBadgeCount() {
-    const modified = [...state.files.values()].filter((f) => f.dirty);
+    const alertCount = state.pendingAlerts.length;
+    const modifiedCount = [...state.files.values()].filter((f) => f.dirty).length;
+    const total = alertCount || modifiedCount;
     const badge = $('diffCountBadge');
-    if (!badge) return;
-    badge.textContent = String(modified.length);
-    badge.classList.toggle('hidden', modified.length === 0);
+    if (badge) {
+      badge.textContent = String(total);
+      badge.classList.toggle('hidden', total === 0);
+    }
+    const inlineBadge = $('alertsCountInline');
+    if (inlineBadge) {
+      inlineBadge.textContent = String(alertCount);
+      inlineBadge.classList.toggle('hidden', alertCount === 0);
+    }
   }
 
   function setPhoneManagerProgress(active, stepText = '', pct = 0) {
@@ -675,15 +697,76 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   const historyUiState = {
     selectedProjectId: null,
     selectedFilePath: null,
+    section: 'history', // 'history' | 'alerts'
     subView: 'split', // 'split' (Code Editor + Diff Viewer) | 'webview'
   };
+
+  function setHistorySection(sec) {
+    historyUiState.section = sec === 'alerts' ? 'alerts' : 'history';
+    const isAlerts = historyUiState.section === 'alerts';
+    $('histSectionHistoryBtn')?.classList.toggle('active', !isAlerts);
+    $('histSectionAlertsBtn')?.classList.toggle('active', isAlerts);
+    $('historySubViewPills')?.classList.toggle('hidden', isAlerts);
+    $('historyChangesBar')?.classList.toggle('hidden', isAlerts);
+    $('alertsSectionPane')?.classList.toggle('hidden', !isAlerts);
+    if (!isAlerts) {
+      $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
+      $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
+    } else {
+      $('historyWebSubPane')?.classList.add('hidden');
+      $('historySplitSubPane')?.classList.add('hidden');
+      renderAlertsSection();
+    }
+  }
+
+  function renderAlertsSection() {
+    const listEl = $('alertsCardsList');
+    const totalEl = $('alertsTotalLabel');
+    if (!listEl) return;
+    const alerts = state.pendingAlerts || [];
+    if (totalEl) totalEl.textContent = `${alerts.length} pending`;
+
+    if (!alerts.length) {
+      listEl.innerHTML = '<div class="t-entry sys" style="padding:10px">No pending suggestions. Auto-fixes are already saved under History.</div>';
+      if ($('alertInspectTitle')) $('alertInspectTitle').textContent = 'DIFF VIEWER — NO PENDING ALERTS';
+      if ($('alertInspectSummary')) $('alertInspectSummary').textContent = 'All suggestions have been reviewed.';
+      if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = '';
+      if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = '';
+      if ($('alertApproveBtn')) $('alertApproveBtn').disabled = true;
+      if ($('alertDismissBtn')) $('alertDismissBtn').disabled = true;
+      return;
+    }
+
+    const activeAlert = alerts.find((a) => a.id === state.selectedAlertId) || alerts[0];
+    state.selectedAlertId = activeAlert.id;
+
+    listEl.innerHTML = alerts.map((a) =>
+      `<div class="alert-card ${a.id === activeAlert.id ? 'active' : ''}">` +
+      `<strong>${esc(a.title)}</strong>` +
+      `<p>${esc(a.summary || (a.bullets || []).join(' • '))}</p>` +
+      `<div class="alert-card-actions">` +
+      `<button type="button" class="btn small" data-inspect-alert="${esc(a.id)}">Inspect &amp; Diff</button>` +
+      `<button type="button" class="btn small primary" data-approve-alert="${esc(a.id)}">Approve</button>` +
+      `</div></div>`
+    ).join('');
+
+    if ($('alertInspectTitle')) $('alertInspectTitle').textContent = `DIFF VIEWER — ${activeAlert.targetPath || activeAlert.title}`;
+    if ($('alertInspectSummary')) $('alertInspectSummary').textContent = activeAlert.summary || 'Review proposed changes below.';
+    const diff = computeLineDiff(activeAlert.beforeText || '', activeAlert.afterText || '');
+    if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = diff.origHtml;
+    if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = diff.modHtml;
+    if ($('alertApproveBtn')) $('alertApproveBtn').disabled = false;
+    if ($('alertDismissBtn')) $('alertDismissBtn').disabled = false;
+  }
 
   function setHistorySubView(sub) {
     historyUiState.subView = sub === 'webview' ? 'webview' : 'split';
     $('histSubWebBtn')?.classList.toggle('active', historyUiState.subView === 'webview');
     $('histSubSplitBtn')?.classList.toggle('active', historyUiState.subView === 'split');
-    $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
-    $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
+    if (historyUiState.section !== 'alerts') {
+      $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
+      $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
+    }
   }
 
   function renderHistoryView() {
@@ -767,7 +850,9 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }
   }
 
-  function openDownloadZipModal() {
+  function openDownloadZipModal(explicitUserClick = false) {
+    if (!explicitUserClick && !state.userInitiatedZip) return;
+    state.userInitiatedZip = false;
     if (!state.files.size) {
       showTerminal();
       logTerminal('No project files open to export as ZIP.', 'err');
@@ -1774,8 +1859,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           const f = current();
           if (f) { $('renameFileInput').value = f.name; $('renameModal').classList.remove('hidden'); $('renameFileInput').focus(); }
         }
-        if (cmd === 'download-zip') openDownloadZipModal();
-        if (cmd === 'download-updates-zip') openDownloadZipModal();
+        if (cmd === 'download-zip') openDownloadZipModal(true);
+        if (cmd === 'download-updates-zip') openDownloadZipModal(true);
         if (cmd === 'close-file' && current()) closeFile(current().name);
         if (cmd === 'toggle-files') { $('fileDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
         if (cmd === 'toggle-terminal') { $('aiTerminalDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
@@ -1882,9 +1967,30 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         renderHistoryView();
       }
 
+      const histSecBtn = e.target.closest('[data-hist-section]');
+      if (histSecBtn) {
+        setHistorySection(histSecBtn.dataset.histSection);
+      }
+
       const histSubBtn = e.target.closest('[data-hist-subview]');
       if (histSubBtn) {
+        setHistorySection('history');
         setHistorySubView(histSubBtn.dataset.histSubview);
+      }
+
+      const inspectAlertId = e.target.closest('[data-inspect-alert]')?.dataset.inspectAlert;
+      if (inspectAlertId) {
+        state.selectedAlertId = inspectAlertId;
+        setHistorySection('alerts');
+      }
+
+      const approveAlertId = e.target.closest('[data-approve-alert]')?.dataset.approveAlert;
+      if (approveAlertId) {
+        const target = state.pendingAlerts.find((a) => a.id === approveAlertId);
+        state.pendingAlerts = state.pendingAlerts.filter((a) => a.id !== approveAlertId);
+        updateDiffBadgeCount();
+        renderAlertsSection();
+        if (typeof target?.onProceed === 'function') await target.onProceed();
       }
 
       const vpBtn = e.target.closest('[data-viewport]');
@@ -1958,12 +2064,34 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     $('startImportBtn').onclick = () => $('fileInput').click();
     $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerNewBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
-    $('drawerZipBtn').onclick = () => openDownloadZipModal();
+    $('drawerZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('studioQuickTransformBtn')) $('studioQuickTransformBtn').onclick = () => runRepoAction('transform');
-    if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal();
+    if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
     if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
-    if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal();
+    if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal(true);
+    if ($('alertApproveBtn')) {
+      $('alertApproveBtn').onclick = async () => {
+        const id = state.selectedAlertId;
+        if (!id) return;
+        const target = state.pendingAlerts.find((a) => a.id === id);
+        state.pendingAlerts = state.pendingAlerts.filter((a) => a.id !== id);
+        state.selectedAlertId = state.pendingAlerts[0]?.id || null;
+        updateDiffBadgeCount();
+        renderAlertsSection();
+        if (typeof target?.onProceed === 'function') await target.onProceed();
+      };
+    }
+    if ($('alertDismissBtn')) {
+      $('alertDismissBtn').onclick = () => {
+        const id = state.selectedAlertId;
+        if (!id) return;
+        state.pendingAlerts = state.pendingAlerts.filter((a) => a.id !== id);
+        state.selectedAlertId = state.pendingAlerts[0]?.id || null;
+        updateDiffBadgeCount();
+        renderAlertsSection();
+      };
+    }
     if ($('histOpenInEditorBtn')) {
       $('histOpenInEditorBtn').onclick = () => {
         if (historyUiState.selectedProjectId && historyUiState.selectedProjectId !== state.projectId) {
