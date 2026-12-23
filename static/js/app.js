@@ -2243,11 +2243,6 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     });
 
     // Empty Overlay & Drawer Buttons
-        state.studioRole = e.target.value;
-        localStorage.setItem('bf-studiorole', state.studioRole);
-        showTerminal();
-        logTerminal(`Studio Persona set to: ${e.target.options[e.target.selectedIndex].text}`, 'sys');
-      };
     }
     if ($('toggleHandsFree')) {
       $('toggleHandsFree').checked = state.handsFree;
