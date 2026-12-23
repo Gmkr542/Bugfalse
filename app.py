@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -28,10 +29,25 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app = FastAPI(
     title="BugFalse",
     description="Full-screen AI coding workspace with GitHub import, AI terminal, and auto-fix.",
-    version="7.1.0",
+    version="7.2.0",
     docs_url="/docs" if os.getenv("ENABLE_API_DOCS", "true").lower() == "true" else None,
     redoc_url=None,
 )
+
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOW_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Request-ID"],
+    )
+
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 app.include_router(chatbot_router, prefix="/chatbot", tags=["AI Chatbot"])
 app.include_router(debug_router, prefix="/debug", tags=["AI Debugging"])
@@ -39,21 +55,42 @@ app.include_router(execute_router, prefix="/execute", tags=["Code Execution"])
 app.include_router(runtime_router, prefix="/runtime", tags=["Runtime"])
 app.include_router(github_router, prefix="/github", tags=["GitHub Import"])
 
-_RATE_BUCKETS = defaultdict(deque)
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+_LAST_CLEANUP = 0.0
 RATE_LIMIT = max(10, int(os.getenv("RATE_LIMIT_PER_MINUTE", "60")))
-RATE_WINDOW = 60
+RATE_WINDOW = 60.0
+
+
+def _prune_stale_buckets(now: float) -> None:
+    global _LAST_CLEANUP
+    if now - _LAST_CLEANUP < RATE_WINDOW:
+        return
+    _LAST_CLEANUP = now
+    stale_keys = [
+        ip for ip, dq in _RATE_BUCKETS.items()
+        if not dq or (now - dq[-1] > RATE_WINDOW)
+    ]
+    for ip in stale_keys:
+        _RATE_BUCKETS.pop(ip, None)
 
 
 @app.middleware("http")
 async def security_and_request_middleware(request: Request, call_next):
     request_id = request.headers.get("x-request-id", str(uuid.uuid4()))[:100]
-    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
     now = time.monotonic()
+    _prune_stale_buckets(now)
+
     bucket = _RATE_BUCKETS[client_ip]
     while bucket and now - bucket[0] > RATE_WINDOW:
         bucket.popleft()
-    if len(bucket) >= RATE_LIMIT and request.url.path not in ("/health", "/status"):
-        response = JSONResponse({"detail": "Rate limit exceeded. Retry shortly.", "request_id": request_id}, status_code=429)
+
+    if len(bucket) >= RATE_LIMIT and request.url.path not in ("/health", "/status", "/ready"):
+        response = JSONResponse(
+            {"detail": "Rate limit exceeded. Retry shortly.", "request_id": request_id},
+            status_code=429,
+        )
     else:
         bucket.append(now)
         try:
@@ -61,12 +98,17 @@ async def security_and_request_middleware(request: Request, call_next):
         except Exception:
             logger.exception("Unhandled request error request_id=%s", request_id)
             response = JSONResponse({"detail": "Internal server error", "request_id": request_id}, status_code=500)
+
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith(("/debug", "/execute", "/github", "/chatbot")) else "no-cache"
+    response.headers["Cache-Control"] = (
+        "no-store"
+        if request.url.path.startswith(("/debug", "/execute", "/github", "/chatbot"))
+        else "no-cache"
+    )
     return response
 
 
@@ -86,7 +128,10 @@ async def health():
 
 @app.get("/status")
 async def status():
-    return {"status": "ok", "execution_enabled": os.getenv("BUGFALSE_ENABLE_LOCAL_EXECUTION", "false").lower() == "true"}
+    return {
+        "status": "ok",
+        "execution_enabled": os.getenv("BUGFALSE_ENABLE_LOCAL_EXECUTION", "false").lower() == "true",
+    }
 
 
 @app.get("/ready")

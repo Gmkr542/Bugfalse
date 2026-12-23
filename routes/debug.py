@@ -7,11 +7,13 @@ import requests
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from services.gemini_service import analyze_code as gemini_analyze
 from services.groq_service import (
     GROQ_MODEL,
     GROQ_URL,
     _session,
     analyze_code as groq_analyze,
+    invalidate_model_cache,
     resolve_model,
 )
 
@@ -106,6 +108,16 @@ async def debug(payload: DebugRequest):
         raise HTTPException(status_code=422, detail="Field 'code' must not be empty.")
     mode = payload.mode if payload.mode in ALLOWED_MODES else "analyze"
     api_key = payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN")
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key and gemini_key:
+        gem_res = gemini_analyze(code=payload.code, api_key=gemini_key)
+        if "error" not in gem_res:
+            gem_res.setdefault("issues", [])
+            gem_res.setdefault("improvements", [])
+            gem_res.setdefault("fixed_code", None)
+            gem_res.update({"provider": "gemini", "mode": mode, "ai_available": True})
+            return gem_res
 
     if not api_key:
         return {

@@ -146,7 +146,7 @@ def import_github_repo(payload: GitHubImportRequest):
                 for info in zf.infolist():
                     if info.is_dir() or "/" not in info.filename:
                         continue
-                    rel_path = info.filename.split("/", 1)[1]
+                    rel_path = _clean_repo_path(info.filename.split("/", 1)[1])
                     if not rel_path:
                         continue
                     if subpath and not (rel_path == subpath or rel_path.startswith(subpath + "/")):

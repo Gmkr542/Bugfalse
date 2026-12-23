@@ -67,6 +67,13 @@ def invalidate_model_cache():
     _MODEL_CACHE.update(model=None, expires=0)
 
 
+def _session():
+    session = requests.Session()
+    session.trust_env = False
+    session.verify = GROQ_VERIFY_SSL
+    return session
+
+
 def analyze_code(code, api_key=None, max_attempts=4, backoff_factor=1.0, mode="analyze", filename="main.py", language=None, framework=None, instruction=None):
     token = api_key or GROQ_TOKEN
     if not token:
@@ -328,12 +335,24 @@ def chat(message, code="", filename="", language="", framework="", history=None,
     session.verify = GROQ_VERIFY_SSL
     try:
         active_model = resolve_model(session, token, configured=GROQ_MODEL or None)
+        chat_payload = {"model": active_model, "messages": messages, "temperature": 0.2, "max_tokens": 2000}
         res = session.post(
             GROQ_URL,
             headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-            json={"model": active_model, "messages": messages, "temperature": 0.2, "max_tokens": 2000},
+            json=chat_payload,
             timeout=60,
         )
+        if res.status_code == 404:
+            invalidate_model_cache()
+            discovered = resolve_model(session, token, configured=None, force_refresh=True)
+            if discovered and discovered != active_model:
+                chat_payload["model"] = discovered
+                res = session.post(
+                    GROQ_URL,
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                    json=chat_payload,
+                    timeout=60,
+                )
         if res.status_code == 401:
             return {"error": "Groq API token is invalid. Check GROQ_TOKEN in Render."}
         if not res.ok:
