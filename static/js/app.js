@@ -468,6 +468,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
     const hasProject = state.files.size > 0;
     $('studioTabsBar')?.classList.toggle('hidden', !hasProject);
+    $('tabsStrip')?.classList.toggle('hidden', !(hasProject && next === 'editor' && state.files.size > 1));
 
     document.querySelectorAll('.studio-tab[data-studio-view]').forEach((btn) => {
       const isMatch = btn.dataset.studioView === next;
@@ -566,6 +567,34 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }).join('');
   }
 
+  function classifyReasonBadge(reason = '') {
+    const r = String(reason || 'Edit');
+    const low = r.toLowerCase();
+    let cls = '';
+    if (low.includes('fix')) cls = 'fix';
+    else if (low.includes('polish') || low.includes('transform') || low.includes('ui')) cls = 'polish';
+    else if (low.includes('opt') || low.includes('improve')) cls = 'opt';
+    else if (low.includes('sec') || low.includes('audit')) cls = 'sec';
+    else if (low.includes('undo') || low.includes('reset')) cls = 'undo';
+    return `<span class="ctx-badge ${cls}">${esc(r)}</span>`;
+  }
+
+  function setWorkGenerator(status, stepText, appendLine = '', isRunning = false) {
+    const win = $('workGeneratorWindow');
+    const badge = $('workGenStatusBadge');
+    const stepEl = $('workGenStepLabel');
+    const logEl = $('workGenLog');
+    if (win) win.classList.toggle('running', Boolean(isRunning));
+    if (badge) badge.textContent = status || (isRunning ? 'Running' : 'Idle');
+    if (stepEl && stepText) stepEl.textContent = stepText;
+    if (logEl && appendLine) {
+      if (logEl.textContent.startsWith('No active job.')) logEl.textContent = '';
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      logEl.textContent = (logEl.textContent ? logEl.textContent + '\n' : '') + `[${ts}] ${appendLine}`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+  }
+
   function renderArchitectureView() {
     if (!state.files.size) return;
     const allFiles = [...state.files.values()];
@@ -607,22 +636,26 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     ).join('');
 
     const entryNames = new Set(['index.html', 'app.py', 'main.py', 'index.js', 'server.js', 'package.json', 'requirements.txt', 'readme.md']);
-    const entryFiles = allFiles.filter((f) => entryNames.has(f.name.split('/').pop().toLowerCase()));
-    const archItems = state.archOverviewData?.architecture?.length
-      ? state.archOverviewData.architecture.map((line) => `<div class="arch-list-item"><span>• ${esc(line)}</span></div>`)
-      : entryFiles.map((f) =>
-          `<div class="arch-list-item">` +
-          `<span><strong>${esc(f.name)}</strong> <small style="color:var(--faint)">(${esc(f.language)})</small></span>` +
-          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Open</button>` +
-          `</div>`
-        );
+    let entryFiles = allFiles.filter((f) => entryNames.has(f.name.split('/').pop().toLowerCase()));
+    if (!entryFiles.length) entryFiles = allFiles.slice(0, 5);
+    const archItems = entryFiles.map((f) =>
+      `<div class="arch-list-item">` +
+      `<span><strong>${esc(f.name)}</strong> <small style="color:var(--faint)">(${esc(f.language)})</small></span>` +
+      `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Open</button>` +
+      `</div>`
+    );
+    if (state.archOverviewData?.architecture?.length) {
+      archItems.push(...state.archOverviewData.architecture.map((line) => `<div class="arch-list-item"><span>• ${esc(line)}</span></div>`));
+    }
 
     $('archEntryList').innerHTML = archItems.length
       ? archItems.join('')
       : '<div class="arch-list-item"><span>Click "Refresh Overview" to analyze entry points and architecture.</span></div>';
 
+    const dirFilter = ($('archFolderFilterInput')?.value || '').trim().toLowerCase();
+    const filteredArchFiles = dirFilter ? allFiles.filter((f) => f.name.toLowerCase().includes(dirFilter)) : allFiles;
     const grouped = new Map();
-    allFiles.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => {
+    filteredArchFiles.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => {
       const dir = folderOf(f.name);
       if (!grouped.has(dir)) grouped.set(dir, []);
       grouped.get(dir).push(f);
@@ -782,11 +815,12 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     const activeAlert = listToShow.find((a) => a.id === state.selectedAlertId) || listToShow[0];
     state.selectedAlertId = activeAlert.id;
 
-    listEl.innerHTML = listToShow.map((a) =>
-      `<button type="button" class="hist-area-pill ${a.id === activeAlert.id ? 'active' : ''}" data-inspect-alert="${esc(a.id)}">` +
-      `<span>${esc(a.targetPath || a.title)}</span>` +
-      `</button>`
-    ).join('');
+    listEl.innerHTML = listToShow.map((a) => {
+      const tagBadge = (a.tags && a.tags[0]) ? classifyReasonBadge(a.tags[0]) : classifyReasonBadge('Review');
+      return `<button type="button" class="hist-area-pill ${a.id === activeAlert.id ? 'active' : ''}" data-inspect-alert="${esc(a.id)}">` +
+        `${tagBadge}<span>${esc(a.targetPath || a.title)}</span>` +
+        `</button>`;
+    }).join('');
 
     if ($('alertInspectTitle')) $('alertInspectTitle').textContent = `CURRENT — ${activeAlert.targetPath || activeAlert.title}`;
     if ($('alertInspectSummary')) $('alertInspectSummary').textContent = activeAlert.changeFocus || 'Review proposed change diff.';
@@ -797,7 +831,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if (activeAlert.targetPath && activeAlert.afterText !== undefined) {
       proposedObj[activeAlert.targetPath] = activeAlert.afterText;
     }
-    if ($('alertCurrWebFrame') && $('alertPropWebFrame')) {
+    if (historyUiState.alertSubView === 'webview' && $('alertCurrWebFrame') && $('alertPropWebFrame')) {
       $('alertCurrWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, false);
       $('alertPropWebFrame').srcdoc = buildCombinedWebHtmlFromDict(proposedObj, originalsObj, false);
     }
@@ -865,8 +899,12 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }
     listEl.innerHTML = notifs.map((n) => {
       const timeStr = n.timestamp ? new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      const liveF = state.files.get(n.path);
+      const cpCount = Array.isArray(liveF?.checkpoints) ? liveF.checkpoints.length : 0;
+      const statsTag = n.diffStats ? `<span class="ctx-badge">${esc(n.diffStats)}</span>` : '';
+      const cpTag = cpCount ? `<span class="ctx-badge">${cpCount} cp</span>` : '';
       return `<div class="hist-subnotify-item">` +
-        `<div><strong>${esc(n.path)}</strong> — <span>${esc(n.detail || n.reason)}</span></div>` +
+        `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">${classifyReasonBadge(n.reason || 'Edit')}<strong>${esc(n.path)}</strong>${statsTag}${cpTag}<span>${esc(n.detail || '')}</span></div>` +
         `<div style="display:flex;align-items:center;gap:8px">` +
         `<span class="meta">${esc(timeStr)}</span>` +
         `<button type="button" class="btn small" data-hist-notify-file="${esc(n.path)}">Inspect</button>` +
@@ -876,7 +914,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
 
-  function restoreHistoryPoint(targetPath, notifId = '') {
+  function restoreHistoryPoint(targetPath, notifId = '', forceBaseline = false) {
     try {
       const store = readSavedProjects();
       const projId = historyUiState.selectedProjectId || state.projectId;
@@ -885,7 +923,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       const path = targetPath || historyUiState.selectedFilePath || state.active;
       if (!path) return;
       const liveFile = state.projectId === projId && state.files && state.files.has(path) ? state.files.get(path) : null;
-      if (liveFile && typeof revertFileToCheckpoint === 'function' && Array.isArray(liveFile.checkpoints) && liveFile.checkpoints.length) {
+      if (!forceBaseline && liveFile && typeof revertFileToCheckpoint === 'function' && Array.isArray(liveFile.checkpoints) && liveFile.checkpoints.length) {
         if (revertFileToCheckpoint(liveFile)) {
           if (state.active === path && state.editor) {
             state.suppressChange = true;
@@ -1014,7 +1052,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
     setHistorySection(historyUiState.section);
 
-    if ($('histOrigWebFrame') && $('histModWebFrame')) {
+    if (historyUiState.subView === 'webview' && $('histOrigWebFrame') && $('histModWebFrame')) {
       $('histOrigWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, true);
       $('histModWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, false);
     }
@@ -1265,7 +1303,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
   function renderTabsAndFiles() {
     const count = state.files.size;
-    $('tabsStrip').classList.toggle('hidden', count <= 1);
+    $('tabsStrip').classList.toggle('hidden', !(state.studioView === 'editor' && count > 1));
     $('tabsStrip').innerHTML = [...state.files.values()].map((f) =>
       `<button class="code-tab ${f.name === state.active ? 'active' : ''}" data-tab="${esc(f.name)}" type="button">` +
       `<span>${esc(f.name.split('/').pop())}${f.dirty ? ' •' : ''}</span>` +
@@ -1589,6 +1627,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       logTerminal(`AI Error: ${err?.message || String(err)}`, 'err');
     } finally {
       state.busyAi = false;
+      setWorkGenerator('Done', 'Completed', `Finished ${mode} run.`, false);
       $('terminalSubStatus').textContent = 'Ready';
     }
   }
@@ -1606,8 +1645,15 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     const filesPayload = {};
     state.files.forEach((f) => { filesPayload[f.name] = f.content; });
     const repoLabel = state.lastRepo?.label || state.projectName || `Project (${state.files.size} files)`;
+    let effectiveMode = mode;
+    let effectiveInstruction = instruction || '';
+    if (mode === 'security') {
+      effectiveMode = 'audit';
+      effectiveInstruction = effectiveInstruction || 'Audit exposed secrets, unsafe innerHTML/eval usage, path traversal, and missing input validation.';
+    }
 
     state.busyAi = true;
+    setWorkGenerator(mode.toUpperCase(), 'Starting...', `Queued ${mode} across ${state.files.size} file(s).`, true);
     $('terminalSubStatus').textContent = `Project AI (${mode})...`;
     logTerminal(`> Project AI [${mode}]${instruction ? ': ' + instruction : ''}`, 'user');
 
@@ -1617,8 +1663,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           files: filesPayload,
-          mode,
-          instruction: instruction || null,
+          mode: effectiveMode,
+          instruction: effectiveInstruction || null,
           repo_name: repoLabel,
           apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
           geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
@@ -1631,6 +1677,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         return;
       }
 
+      setWorkGenerator(mode.toUpperCase(), 'Analyzing output...', data.summary || 'Completed.', true);
       logTerminal(`Project Summary (${repoLabel}):\n${data.summary || 'Completed.'}`, 'ai');
       if (mode === 'overview') {
         state.archOverviewData = data;
@@ -1652,6 +1699,11 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       }
       if (data.notes?.length) {
         logTerminal('Notes:\n' + data.notes.map((n) => `  • ${n}`).join('\n'), 'sys');
+      }
+      if (Array.isArray(data.skipped_files) && data.skipped_files.length) {
+        const skipMsg = `Skipped (${data.skipped_files.length}): ${data.skipped_files.join(', ')}` + (data.rate_limited ? ` | 429 rate-limited: ${data.rate_limited}` : '');
+        setWorkGenerator(mode.toUpperCase(), 'Partial / Skipped files', skipMsg, true);
+        logTerminal(skipMsg, 'sys');
       }
 
       const updates = data.updated_files && typeof data.updated_files === 'object' ? Object.entries(data.updated_files) : [];
@@ -2096,7 +2148,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         if (cmd === 'run-code') runActiveFile();
         if (cmd === 'clear-terminal') $('terminalLog').innerHTML = '';
         if (cmd === 'open-terminal') { showTerminal(true); $('terminalInput').focus(); }
-        if (cmd === 'open-settings') $('settingsModal').classList.remove('hidden');
+        if (cmd === 'open-settings') {
+          if ($('storageQuotaInfo') && typeof getStorageQuotaReport === 'function') {
+            const q = getStorageQuotaReport();
+            $('storageQuotaInfo').textContent = `Local cache: ~${q.localStorageApproxKB} KB • IndexedDB: ${q.indexedDbEnabled ? 'Active' : 'Unavailable'}`;
+          }
+          $('settingsModal').classList.remove('hidden');
+        }
       }
 
       const loadProjId = e.target.closest('[data-load-proj]')?.dataset.loadProj;
@@ -2293,6 +2351,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('studioQuickTransformBtn')) $('studioQuickTransformBtn').onclick = () => runRepoAction('transform');
     if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
+    if ($('clearWorkGenBtn')) {
+      $('clearWorkGenBtn').onclick = () => {
+        const logEl = $('workGenLog');
+        if (logEl) logEl.textContent = 'No active job. Click Fix Issues, UI & Design Polish, Optimize Code, or Security Review to watch live progress.';
+        setWorkGenerator('Idle', 'Ready', '', false);
+      };
+    }
     if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
     if ($('historyChangedSelect')) {
       $('historyChangedSelect').onchange = (e) => {
@@ -2312,10 +2377,30 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         $('historySubNotificationsPanel')?.classList.add('hidden');
       };
     }
+    if ($('archFolderFilterInput')) {
+      $('archFolderFilterInput').oninput = () => renderArchitectureView();
+    }
     if ($('histUndoPointBtn')) {
       $('histUndoPointBtn').onclick = () => {
         const selected = $('historyChangedSelect')?.value || historyUiState.selectedFilePath || '';
-        restoreHistoryPoint(selected);
+        restoreHistoryPoint(selected, '', false);
+      };
+    }
+    if ($('histResetBaselineBtn')) {
+      $('histResetBaselineBtn').onclick = () => {
+        const selected = $('historyChangedSelect')?.value || historyUiState.selectedFilePath || '';
+        restoreHistoryPoint(selected, '', true);
+      };
+    }
+    if ($('forgetGhTokenBtn')) {
+      $('forgetGhTokenBtn').onclick = () => {
+        localStorage.removeItem('bf-gh-token');
+        if ($('pushTokenInput')) $('pushTokenInput').value = '';
+        if ($('rememberTokenToggle')) $('rememberTokenToggle').checked = false;
+        if ($('pushStatusMsg')) {
+          $('pushStatusMsg').textContent = 'Stored GitHub token removed from browser.';
+          $('pushStatusMsg').className = 'modal-msg ok';
+        }
       };
     }
     if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal(true);

@@ -171,89 +171,104 @@
 
         <!-- View 1: Clean Project Overview & Architecture -->
         <div id="architectureView" class="studio-view-pane hidden">
-          <div class="arch-container">
-            <!-- Clean Overview Header Card -->
-            <div id="cleanHeroCard" class="clean-hero-card">
-              <div class="clean-hero-main">
-                <div class="clean-meta-row">
-                  <span id="cleanStatePill" class="clean-status-pill">Ready</span>
-                  <span id="cleanStackPill" class="clean-stack-pill">WORKSPACE</span>
-                </div>
-                <h2 id="archProjectTitle" class="arch-title">Workspace Project</h2>
-                <p id="archProjectSummary" class="arch-summary">Analyzing repository structure, entry points, and module dependencies...</p>
+          <div class="arch-shell">
+            <aside class="arch-sidebar">
+              <div class="arch-card-head">
+                <strong>Folder Structure</strong>
+                <span id="archFolderStats" class="term-sub"></span>
+              </div>
+              <div class="drawer-filter" style="padding:0 0 8px;border:0">
+                <input id="archFolderFilterInput" type="search" placeholder="Filter directory...">
+              </div>
+              <div id="archTreeMap" class="clean-folder-groups"></div>
+            </aside>
 
-                <!-- Subtle Progress Bar during active multi-step runs -->
-                <div id="cleanProgressWrap" class="clean-progress-wrap hidden">
-                  <div class="clean-progress-top">
-                    <span id="cleanProgressStep">Processing...</span>
-                    <span id="cleanProgressPct">0%</span>
+            <div class="arch-container">
+              <!-- Clean Overview Header Card -->
+              <div id="cleanHeroCard" class="clean-hero-card">
+                <div class="clean-hero-main">
+                  <div class="clean-meta-row">
+                    <span id="cleanStatePill" class="clean-status-pill">Ready</span>
+                    <span id="cleanStackPill" class="clean-stack-pill">WORKSPACE</span>
                   </div>
-                  <div class="clean-progress-bar"><div id="cleanProgressFill" class="clean-progress-fill" style="width:0%"></div></div>
+                  <h2 id="archProjectTitle" class="arch-title">Workspace Project</h2>
+                  <p id="archProjectSummary" class="arch-summary">Analyzing repository structure, entry points, and module dependencies...</p>
+
+                  <!-- Subtle Progress Bar during active multi-step runs -->
+                  <div id="cleanProgressWrap" class="clean-progress-wrap hidden">
+                    <div class="clean-progress-top">
+                      <span id="cleanProgressStep">Processing...</span>
+                      <span id="cleanProgressPct">0%</span>
+                    </div>
+                    <div class="clean-progress-bar"><div id="cleanProgressFill" class="clean-progress-fill" style="width:0%"></div></div>
+                  </div>
+                </div>
+
+                <div class="clean-hero-actions">
+                  <button type="button" id="cleanRunAllBtn" class="btn primary" data-cmd="run-autopilot">Run Full Polish</button>
                 </div>
               </div>
 
-              <div class="clean-hero-actions">
-                <button type="button" id="cleanRunAllBtn" class="btn primary" data-cmd="run-autopilot">Run Full Polish</button>
-                <button type="button" class="btn" data-studio-view="webview">Web View</button>
-                <button type="button" class="btn" data-studio-view="editor">Code Editor</button>
-                <button type="button" class="btn" data-studio-view="history">History</button>
+              <!-- 4 Studio Work-Generator Action Cards -->
+              <div class="clean-actions-grid">
+                <button type="button" class="clean-action-card" data-repo-ai="fix">
+                  <div class="clean-action-top">
+                    <strong>Fix Issues</strong>
+                    <span id="cleanFixTag" class="clean-tag">Auto</span>
+                  </div>
+                  <span>Repair syntax errors, broken imports, and runtime edge cases</span>
+                </button>
+
+                <button type="button" class="clean-action-card" data-repo-ai="transform">
+                  <div class="clean-action-top">
+                    <strong>UI &amp; Design Polish</strong>
+                    <span class="clean-tag">Transform</span>
+                  </div>
+                  <span>Refine layout, spacing, responsiveness, and visual hierarchy</span>
+                </button>
+
+                <button type="button" class="clean-action-card" data-repo-ai="improve">
+                  <div class="clean-action-top">
+                    <strong>Optimize Code</strong>
+                    <span id="cleanOptTag" class="clean-tag">Clean</span>
+                  </div>
+                  <span>Simplify logic, remove unused code, and improve structure</span>
+                </button>
+
+                <button type="button" class="clean-action-card" data-repo-ai="security">
+                  <div class="clean-action-top">
+                    <strong>Security Review</strong>
+                    <span class="clean-tag">Audit</span>
+                  </div>
+                  <span>Check exposed secrets, unsafe DOM injection, and input guards</span>
+                </button>
               </div>
-            </div>
 
-            <!-- 4 Clean Studio Action Cards -->
-            <div class="clean-actions-grid">
-              <button type="button" class="clean-action-card" data-repo-ai="fix">
-                <div class="clean-action-top">
-                  <strong>Fix Issues</strong>
-                  <span id="cleanFixTag" class="clean-tag">Auto</span>
+              <!-- Live Work Generator Window -->
+              <section id="workGeneratorWindow" class="arch-card work-gen-window" aria-live="polite">
+                <div class="arch-card-head">
+                  <div>
+                    <strong>Active Work Window</strong>
+                    <span id="workGenStatusBadge" class="clean-tag">Idle</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <span id="workGenStepLabel" class="term-sub">Ready</span>
+                    <button type="button" id="clearWorkGenBtn" class="btn small">Clear</button>
+                  </div>
                 </div>
-                <span>Repair syntax errors, broken imports, and runtime edge cases</span>
-              </button>
+                <div id="workGenLog" class="work-gen-log">No active job. Click Fix Issues, UI &amp; Design Polish, Optimize Code, or Security Review to watch live progress.</div>
+              </section>
 
-              <button type="button" class="clean-action-card" data-repo-ai="transform">
-                <div class="clean-action-top">
-                  <strong>UI &amp; Design Polish</strong>
-                  <span class="clean-tag">Transform</span>
-                </div>
-                <span>Refine layout, spacing, responsiveness, and visual hierarchy</span>
-              </button>
+              <!-- Compact Metrics Row -->
+              <div id="archMetricsGrid" class="arch-metrics-grid"></div>
 
-              <button type="button" class="clean-action-card" data-repo-ai="improve">
-                <div class="clean-action-top">
-                  <strong>Optimize Code</strong>
-                  <span id="cleanOptTag" class="clean-tag">Clean</span>
-                </div>
-                <span>Simplify logic, remove unused code, and improve structure</span>
-              </button>
-
-              <button type="button" class="clean-action-card" data-repo-ai="security">
-                <div class="clean-action-top">
-                  <strong>Security Review</strong>
-                  <span class="clean-tag">Audit</span>
-                </div>
-                <span>Check exposed secrets, unsafe DOM injection, and input guards</span>
-              </button>
-            </div>
-
-            <!-- Compact Metrics Row -->
-            <div id="archMetricsGrid" class="arch-metrics-grid"></div>
-
-            <!-- Entry Points & Folder Structure -->
-            <div class="arch-two-col">
+              <!-- Entry Points -->
               <div class="arch-card">
                 <div class="arch-card-head">
                   <strong>Entry Points</strong>
                   <button type="button" id="refreshArchBtn" class="btn small">Refresh Overview</button>
                 </div>
                 <div id="archEntryList" class="arch-list"></div>
-              </div>
-
-              <div class="arch-card">
-                <div class="arch-card-head">
-                  <strong>Folder Structure</strong>
-                  <span id="archFolderStats" class="term-sub"></span>
-                </div>
-                <div id="archTreeMap" class="clean-folder-groups"></div>
               </div>
             </div>
           </div>
@@ -359,7 +374,8 @@
                 <div id="historyChangesBar" class="history-changes-bar">
                   <label for="historyChangedSelect" class="history-changes-label">Changed:</label>
                   <select id="historyChangedSelect" class="studio-role-select" aria-label="Select changed file"></select>
-                  <button type="button" id="histUndoPointBtn" class="btn small" title="Restore the selected file or notification point to its previous state">Undo This Point</button>
+                  <button type="button" id="histUndoPointBtn" class="btn small" title="Step back one saved checkpoint">Undo This Point</button>
+                  <button type="button" id="histResetBaselineBtn" class="btn small" title="Restore file to original imported state">Reset to Baseline</button>
                 </div>
 
                 <!-- Sub-Notifications Panel (opens only when clicking the project name) -->
@@ -641,7 +657,8 @@
         <span>Gemini API Key (optional 1M-context override for Project AI)</span>
         <input id="geminiKeyInput" type="password" placeholder="AIza...">
       </label>
-      <button type="button" data-close="settingsModal" class="btn primary full" style="margin-top:12px">Done</button>
+      <div id="storageQuotaInfo" class="modal-msg" style="margin-top:8px">Storage: checking...</div>
+      <button type="button" data-close="settingsModal" class="btn primary full" style="margin-top:8px">Done</button>
     </div>
   </div>
 
@@ -752,10 +769,13 @@
         <span>GitHub Personal Access Token (repo scope)</span>
         <input id="pushTokenInput" type="password" placeholder="ghp_... (kept in memory unless checked)">
       </label>
-      <label class="switch-row">
-        <input id="rememberTokenToggle" type="checkbox">
-        <span>Remember GitHub token in this browser</span>
-      </label>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <label class="switch-row">
+          <input id="rememberTokenToggle" type="checkbox">
+          <span>Remember GitHub token in this browser</span>
+        </label>
+        <button type="button" id="forgetGhTokenBtn" class="btn small">Forget Token</button>
+      </div>
       <label class="switch-row">
         <input id="pushAllFilesToggle" type="checkbox" checked>
         <span>Push all modified/project files instead of only active file</span>

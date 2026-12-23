@@ -1501,3 +1501,74 @@ header, .topbar {
   border-color: rgba(96, 165, 250, 0.55);
   color: #fff;
 }
+
+/* v16: Left-side Folder Structure (GitHub-style) + Work Generator Window */
+.arch-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 18px 20px 32px;
+  align-items: start;
+}
+@media (max-width: 920px) {
+  .arch-shell { grid-template-columns: 1fr; }
+}
+.arch-sidebar {
+  position: sticky;
+  top: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  max-height: calc(100dvh - 125px);
+  overflow: auto;
+}
+.arch-sidebar .clean-folder-groups {
+  max-height: none;
+  overflow: visible;
+}
+.work-gen-window .work-gen-log {
+  font: 11.5px/1.55 var(--mono);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 10px 12px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+.work-gen-window.running {
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+/* v16: Context indicator badges in History & Alerts */
+.ctx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 10px var(--mono);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ctx-badge.fix { border-color: rgba(59, 130, 246, 0.45); color: #93c5fd; background: rgba(59, 130, 246, 0.12); }
+.ctx-badge.polish { border-color: rgba(168, 85, 247, 0.45); color: #d8b4fe; background: rgba(168, 85, 247, 0.12); }
+.ctx-badge.opt { border-color: rgba(34, 197, 94, 0.45); color: #86efac; background: rgba(34, 197, 94, 0.12); }
+.ctx-badge.sec { border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; background: rgba(245, 158, 11, 0.12); }
+.ctx-badge.undo { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; background: rgba(239, 68, 68, 0.12); }
+.hist-context-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
