@@ -5,11 +5,9 @@ import json
 
 def test_pre_llm_gate_detects_syntax_and_secrets():
     findings = pre_llm_deterministic_gate({
-        "bad.py": "def broken(:
-    pass",
+        "bad.py": "def broken(:\n    pass",
         "cfg.py": "KEY = 'sk-test-secret'",
-        "ok.py": "X = 1
-",
+        "ok.py": "X = 1\n",
     })
     kinds = {f["kind"] for f in findings}
     assert "python-syntax" in kinds
