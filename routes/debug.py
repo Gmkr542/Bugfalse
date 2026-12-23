@@ -679,3 +679,16 @@ def pre_llm_deterministic_gate(files_dict):
             if pat in content:
                 findings.append({"path": path, "kind": "potential-secret", "message": f"Matched token prefix {pat}"})
     return findings
+
+
+def filter_protected_paths(paths, protected_names=("README.md",)):
+    """Exclude protected docs/localization files from default auto-fix passes."""
+    protected_set = {p.lower() for p in protected_names}
+    allowed, skipped = [], []
+    for p in paths or []:
+        base = p.split("/")[-1].lower()
+        if base in protected_set:
+            skipped.append(p)
+        else:
+            allowed.append(p)
+    return {"allowed": allowed, "skipped": skipped}

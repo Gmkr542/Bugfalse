@@ -2907,3 +2907,95 @@ function getStorageQuotaReport() {
     version: BF_AUDIT_V13.version,
   };
 }
+
+
+// ── BugFalse Studio v14 — Full Audit Closure, Reforms & Optimizations ──
+const BF_STUDIO_V14 = {
+  version: '14.0.0',
+  autoFixScopeDefault: 'syntax-imports', // 'syntax-imports' | 'code-styles'
+  undoModeDefault: 'local', // 'local' | 'git-cli'
+  protectedRegions: ['README.md', 'i18n', 'aria-label', 'data-i18n'],
+  telemetry: { requests: 0, rateLimited429: 0, skippedFiles: 0, lastProvider: 'none' },
+};
+
+function recordProviderTelemetry(provider = 'auto', status = 200, skipped = 0) {
+  BF_STUDIO_V14.telemetry.requests += 1;
+  BF_STUDIO_V14.telemetry.lastProvider = provider;
+  if (Number(status) === 429) BF_STUDIO_V14.telemetry.rateLimited429 += 1;
+  if (Number(skipped) > 0) BF_STUDIO_V14.telemetry.skippedFiles += Number(skipped);
+  return { ...BF_STUDIO_V14.telemetry };
+}
+
+function revertFileToCheckpoint(fileRecord, checkpointId = '') {
+  if (!fileRecord || !Array.isArray(fileRecord.checkpoints) || !fileRecord.checkpoints.length) {
+    return false;
+  }
+  const target = checkpointId
+    ? fileRecord.checkpoints.find((c) => c.id === checkpointId)
+    : fileRecord.checkpoints[fileRecord.checkpoints.length - 1];
+  if (!target) return false;
+  fileRecord.content = target.content;
+  fileRecord.dirty = fileRecord.content !== (fileRecord.original ?? fileRecord.content);
+  return true;
+}
+
+function buildAlertsReportWithScan(projectRecord, htmlText = '', filePath = 'index.html') {
+  const existing = Array.isArray(projectRecord?.alerts) ? projectRecord.alerts : [];
+  const scanned = typeof scanHtmlForAlerts === 'function' ? scanHtmlForAlerts(htmlText, filePath) : [];
+  const merged = [...existing];
+  for (const s of scanned) {
+    const dup = merged.some((e) => e.path === s.path && e.type === s.type && e.summary === s.summary);
+    if (!dup) {
+      merged.push({
+        id: `al_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        status: 'pending',
+        ...s,
+      });
+    }
+  }
+  if (projectRecord) projectRecord.alerts = merged;
+  return merged;
+}
+
+function resolveAlertItem(projectRecord, alertId, decision = 'approved') {
+  if (!projectRecord || !Array.isArray(projectRecord.alerts)) return false;
+  const item = projectRecord.alerts.find((a) => a.id === alertId);
+  if (!item) return false;
+  item.status = decision === 'dismissed' ? 'dismissed' : 'approved';
+  item.resolvedAt = new Date().toISOString();
+  return true;
+}
+
+function guardGithubPushTarget(repoSlug, overrideFlag = false) {
+  if (typeof isCorpusRepoProtected === 'function' && isCorpusRepoProtected(repoSlug, overrideFlag)) {
+    return {
+      allowed: false,
+      reason: `Blocked push to protected corpus repository "${repoSlug}". Enable explicit override to proceed.`,
+    };
+  }
+  return { allowed: true, reason: 'OK' };
+}
+
+function buildExportBundleManifest(filesMap, includeManifest = true) {
+  if (!includeManifest) return null;
+  const changes = typeof buildChangesManifest === 'function' ? buildChangesManifest(filesMap) : [];
+  return {
+    studio: 'BugFalse Studio',
+    version: BF_STUDIO_V14.version,
+    generatedAt: new Date().toISOString(),
+    telemetry: { ...BF_STUDIO_V14.telemetry },
+    quota: typeof getStorageQuotaReport === 'function' ? getStorageQuotaReport() : null,
+    changedCount: changes.length,
+    changes,
+  };
+}
+
+async function hydrateProjectFirst(projId, fallbackRecord = null) {
+  if (typeof hydrateProjectRecord === 'function') {
+    const idb = await hydrateProjectRecord(projId, null);
+    if (idb && idb.files) {
+      return { record: idb, source: 'indexeddb' };
+    }
+  }
+  return { record: fallbackRecord, source: 'local-fallback' };
+}

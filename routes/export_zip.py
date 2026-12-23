@@ -72,3 +72,16 @@ def generate_project_zip(payload: ProjectZipRequest):
             "X-Archive-Files": str(written),
         },
     )
+
+
+def build_export_manifest_payload(changed_files, version="14.0.0"):
+    """Build a deterministic JSON manifest for updated-files ZIP exports."""
+    import datetime, json
+    payload = {
+        "generator": "BugFalse Studio",
+        "version": version,
+        "exported_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "files": sorted(list(changed_files or [])),
+        "count": len(changed_files or []),
+    }
+    return json.dumps(payload, indent=2)
