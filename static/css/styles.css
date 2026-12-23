@@ -1938,3 +1938,11 @@ html, body { font-size: 13.5px; }
   display: flex;
   flex-direction: column;
 }
+
+/* v28: Strict first-scene empty-launch guard (hide editor chrome & diff split on empty scene) */
+.workspace:has(#emptyOverlay:not(.hidden)) .editor-stage-bar,
+.workspace:has(#emptyOverlay:not(.hidden)) .editor-diff-split,
+body.empty-launch .editor-stage-bar,
+body.empty-launch .editor-diff-split {
+  display: none !important;
+}

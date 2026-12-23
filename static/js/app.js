@@ -569,29 +569,49 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
   function deriveChangeContext(filePath = '', beforeText = '', afterText = '') {
     const p = String(filePath || '').toLowerCase();
-    const diffBlob = `${beforeText || ''}\n${afterText || ''}`;
-    const btnMatch = diffBlob.match(/<button[^>]*>(.*?)<\/button>/i) || diffBlob.match(/id=["']([^"']*btn[^"']*)["']/i);
-    if (btnMatch && (beforeText !== afterText)) {
-      const label = (btnMatch[1] || '').replace(/<[^>]+>/g, '').trim() || 'action';
-      return `button "${label.slice(0, 28)}" changed`;
+    const beforeStr = String(beforeText ?? '');
+    const afterStr = String(afterText ?? '');
+    if (beforeStr === afterStr) {
+      return 'no diff detected';
     }
-    const secMatch = diffBlob.match(/<(section|header|nav|aside|main)[^>]*>/i);
-    if (secMatch && (beforeText !== afterText)) {
-      return `section "${secMatch[1].toLowerCase()}" changed`;
+    const beforeLines = new Set(beforeStr.split('\n').map((l) => l.trim()).filter(Boolean));
+    const afterLines = new Set(afterStr.split('\n').map((l) => l.trim()).filter(Boolean));
+    const addedLines = [...afterLines].filter((l) => !beforeLines.has(l));
+    const removedLines = [...beforeLines].filter((l) => !afterLines.has(l));
+
+    const extractTarget = (lines, verb) => {
+      for (const line of lines) {
+        const btn = line.match(/<button[^>]*>(.*?)<\/button>/i) || line.match(/id=["']([^"']*btn[^"']*)["']/i);
+        if (btn) {
+          const label = (btn[1] || '').replace(/<[^>]+>/g, '').trim();
+          if (label) return `button "${label.slice(0, 24)}" ${verb}`;
+        }
+        const sec = line.match(/<(section|header|nav|aside|main|footer)[^>]*>/i);
+        if (sec) return `section "${sec[1].toLowerCase()}" ${verb}`;
+        const cssRule = line.match(/([.#][a-zA-Z0-9_-]+|--[a-zA-Z0-9_-]+)\s*[:{]/);
+        if (cssRule) return `style "${cssRule[1]}" ${verb}`;
+        const fnMatch = line.match(/(?:function|def|class)\s+([a-zA-Z0-9_]+)/);
+        if (fnMatch) return `symbol "${fnMatch[1]}" ${verb}`;
+      }
+      return '';
+    };
+
+    const parts = [];
+    const addedTarget = extractTarget(addedLines, 'added');
+    const removedTarget = extractTarget(removedLines, 'removed');
+    if (addedTarget) parts.push(addedTarget);
+    if (removedTarget && removedTarget !== addedTarget) parts.push(removedTarget);
+
+    if (!parts.length) {
+      const base = p.split('/').pop() || 'file';
+      if (p.endsWith('.css')) parts.push(`style "${base}" changed`);
+      else if (p.endsWith('.html') || p.endsWith('.htm')) parts.push(`section "${base}" changed`);
+      else if (p.endsWith('.js') || p.endsWith('.py')) parts.push(`handler "${base}" changed`);
+      else parts.push(`file "${base}" changed`);
     }
-    if (p.endsWith('.css') || p.includes('/css/')) {
-      return `styles in ${p.split('/').pop() || 'stylesheet'} changed`;
-    }
-    if (p.endsWith('.js') || p.endsWith('.py')) {
-      return `logic in ${p.split('/').pop() || 'script'} changed`;
-    }
-    if (p.endsWith('.md')) {
-      return `docs in ${p.split('/').pop() || 'README.md'} changed`;
-    }
-    if (p.endsWith('.html') || p.endsWith('.htm')) {
-      return `layout in ${p.split('/').pop() || 'index.html'} changed`;
-    }
-    return `files in ${p || 'project'} changed`;
+
+    const deltaTag = `(+${addedLines.length}/-${removedLines.length})`;
+    return `${parts.slice(0, 2).join(', ')} ${deltaTag}`;
   }
 
   function deriveChangeArea(filePath = '') {
@@ -1656,7 +1676,9 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     const hasAnyFiles = state.files.size > 0;
     $('navToolMenus')?.classList.toggle('hidden', !hasAnyFiles);
     $('pathSwitcherWrap')?.classList.toggle('hidden', !hasAnyFiles);
-    $('emptyOverlay').classList.toggle('hidden', !!cur);
+    const isEmptyLaunch = !cur;
+    $('emptyOverlay').classList.toggle('hidden', !isEmptyLaunch);
+    document.body.classList.toggle('empty-launch', isEmptyLaunch && state.files.size === 0);
     updateDiffBadgeCount();
   }
 
