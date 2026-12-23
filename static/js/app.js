@@ -61,6 +61,7 @@ print(calculate_total([]))
     minimap: localStorage.getItem('bf-minimap') !== '0',
     studioRole: localStorage.getItem('bf-studiorole') || 'autopilot',
     studioView: 'architecture',
+    diffMode: 'visual',
     archOverviewData: null,
     pendingSuggestion: null,
     lastAutoCheckedHash: new Map(),
@@ -452,15 +453,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   function setPhoneManagerProgress(active, stepText = '', pct = 0) {
-    const hero = $('pmHeroCard');
-    const wrap = $('pmProgressWrap');
-    const btn = $('pmOptimizeNowBtn');
-    if (hero) hero.classList.toggle('scanning', Boolean(active));
+    const wrap = $('cleanProgressWrap');
+    const btn = $('cleanRunAllBtn');
     if (wrap) wrap.classList.toggle('hidden', !active);
     if (btn) btn.disabled = Boolean(active);
-    if ($('pmProgressStep') && stepText) $('pmProgressStep').textContent = stepText;
-    if ($('pmProgressPct')) $('pmProgressPct').textContent = `${Math.min(100, Math.max(0, Math.round(pct)))}%`;
-    if ($('pmProgressFill')) $('pmProgressFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    if ($('cleanProgressStep') && stepText) $('cleanProgressStep').textContent = stepText;
+    if ($('cleanProgressPct')) $('cleanProgressPct').textContent = `${Math.min(100, Math.max(0, Math.round(pct)))}%`;
+    if ($('cleanProgressFill')) $('cleanProgressFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
   }
 
   function renderRecentProjectsStrip() {
@@ -478,8 +477,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     strip.classList.remove('hidden');
     strip.innerHTML = recent.map((p) => {
       const cnt = Object.keys(p.files || {}).length;
-      return `<button type="button" class="pm-recent-chip" data-load-proj="${esc(p.id)}">` +
-        `<span>◷</span><strong>${esc(p.name)}</strong><span>(${cnt})</span>` +
+      return `<button type="button" class="clean-recent-chip" data-load-proj="${esc(p.id)}">` +
+        `<strong>${esc(p.name)}</strong><span>(${cnt})</span>` +
         `</button>`;
     }).join('');
   }
@@ -498,49 +497,28 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       .map(([l]) => l.toUpperCase())
       .join(' · ') || 'TEXT';
 
-    const issuePenalty = Math.min(24, (state.archOverviewData?.issues?.length || 0) * 6);
-    const boostBonus = modifiedFiles.length > 0 ? Math.min(11, 6 + modifiedFiles.length * 2) : 0;
-    const score = Math.max(62, Math.min(99, 88 - issuePenalty + boostBonus));
-    const circumference = 314.16;
-    const offset = circumference - (score / 100) * circumference;
-
-    if ($('pmHealthScore')) $('pmHealthScore').textContent = String(score);
-    if ($('pmHealthLabel')) $('pmHealthLabel').textContent = score >= 92 ? 'OPTIMAL' : (score >= 80 ? 'HEALTHY' : 'NEEDS CARE');
-    const arc = $('pmHealthArc');
-    if (arc) {
-      arc.style.strokeDashoffset = offset.toFixed(2);
-      arc.classList.toggle('warn', score < 85 && score >= 72);
-      arc.classList.toggle('bad', score < 72);
+    if ($('cleanStatePill')) {
+      $('cleanStatePill').textContent = modifiedFiles.length
+        ? `${modifiedFiles.length} file${modifiedFiles.length === 1 ? '' : 's'} updated`
+        : 'Ready';
     }
-    if ($('pmScanStatePill')) {
-      $('pmScanStatePill').textContent = modifiedFiles.length
-        ? `● Boosted (${modifiedFiles.length} file${modifiedFiles.length === 1 ? '' : 's'} upgraded)`
-        : '● Auto-Scan Protected';
-    }
-    if ($('pmStackPill')) $('pmStackPill').textContent = topLangs;
-
-    if ($('pmTileFixStatus')) {
-      $('pmTileFixStatus').textContent = modifiedFiles.length ? `${modifiedFiles.length} Repaired` : 'Clean';
-      $('pmTileFixStatus').className = 'pm-tile-badge good';
-    }
-    if ($('pmTileBoostStatus')) {
-      $('pmTileBoostStatus').textContent = modifiedFiles.length ? 'Boosted' : 'Ready to Boost';
-      $('pmTileBoostStatus').className = modifiedFiles.length ? 'pm-tile-badge good' : 'pm-tile-badge';
-    }
+    if ($('cleanStackPill')) $('cleanStackPill').textContent = topLangs;
+    if ($('cleanFixTag')) $('cleanFixTag').textContent = modifiedFiles.length ? `${modifiedFiles.length} updated` : 'Auto';
+    if ($('cleanOptTag')) $('cleanOptTag').textContent = modifiedFiles.length ? 'Applied' : 'Clean';
 
     $('archProjectTitle').textContent = state.lastRepo?.label || state.projectName || 'Workspace Project';
     if (state.archOverviewData?.summary) {
       $('archProjectSummary').textContent = state.archOverviewData.summary;
     } else {
       $('archProjectSummary').textContent =
-        `${allFiles.length} files organized across ${folders.size} module folders. Tap "Optimize & Boost Now" for a full automated repair, design polish, and performance pass.`;
+        `${allFiles.length} files across ${folders.size} folders. Switch between Overview, Web View, Code Editor, and Diff Viewer above.`;
     }
 
     $('archMetricsGrid').innerHTML = [
-      { label: 'Managed Files', val: allFiles.length },
-      { label: 'Module Folders', val: folders.size },
-      { label: 'Upgraded Files', val: modifiedFiles.length },
-      { label: 'Detected Stack', val: topLangs },
+      { label: 'Files', val: allFiles.length },
+      { label: 'Folders', val: folders.size },
+      { label: 'Modified', val: modifiedFiles.length },
+      { label: 'Stack', val: topLangs },
     ].map((m) =>
       `<div class="arch-metric-card"><div class="m-label">${esc(m.label)}</div><div class="m-val">${esc(m.val)}</div></div>`
     ).join('');
@@ -552,13 +530,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       : entryFiles.map((f) =>
           `<div class="arch-list-item">` +
           `<span><strong>${esc(f.name)}</strong> <small style="color:var(--faint)">(${esc(f.language)})</small></span>` +
-          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Inspect</button>` +
+          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Open</button>` +
           `</div>`
         );
 
     $('archEntryList').innerHTML = archItems.length
       ? archItems.join('')
-      : '<div class="arch-list-item"><span>Tap "Deep Scan Overview" to map module entry points.</span></div>';
+      : '<div class="arch-list-item"><span>Click "Refresh Overview" to analyze entry points and architecture.</span></div>';
 
     const grouped = new Map();
     allFiles.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => {
@@ -572,7 +550,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([dir, list]) =>
         `<div class="pm-folder-group">` +
-        `<div class="pm-folder-group-head"><span>📁 ${esc(dir)}</span><span>${list.length}</span></div>` +
+        `<div class="pm-folder-group-head"><span>${esc(dir)}</span><span>${list.length}</span></div>` +
         `<div class="pm-folder-files">` +
         list.map((f) =>
           `<button type="button" class="pm-file-pill ${f.dirty ? 'modified' : ''}" data-open-in-editor="${esc(f.name)}" title="${esc(f.name)}">` +
@@ -583,15 +561,20 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       ).join('');
   }
 
-  function buildCombinedWebHtml() {
+  function hasStaticWebEntry() {
+    return [...state.files.values()].some((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
+  }
+
+  function buildCombinedWebHtml(useOriginal = false) {
     const htmlFiles = [...state.files.values()].filter((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
     const entryHtml = htmlFiles.find((x) => x.name.toLowerCase() === 'index.html') || htmlFiles[0];
     if (!entryHtml) {
-      return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>This project does not contain a root <code>index.html</code> file. Switch to <strong>Code Editor</strong> or <strong>Architecture</strong> to inspect backend/source files.</p></div>`;
+      return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>This project does not contain a root <code>index.html</code> file. Switch to <strong>Code Diff</strong> or <strong>Code Editor</strong> to inspect source files.</p></div>`;
     }
-    let html = entryHtml.content;
-    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${x.content}</style>`).join('\n');
-    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${x.content.replace(/<\/script/gi, '<\/script')}</script>`).join('\n');
+    const pick = (f) => (useOriginal ? (f.original ?? f.content) : f.content);
+    let html = pick(entryHtml);
+    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${pick(x)}</style>`).join('\n');
+    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${pick(x).replace(/<\/script/gi, '<\/script')}</script>`).join('\n');
     html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : `${css}${html}`;
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${js}</body>`) : `${html}${js}`;
     return html;
@@ -641,6 +624,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     return { origHtml: origRows.join(''), modHtml: modRows.join(''), added, removed };
   }
 
+  function setDiffMode(mode) {
+    const canVisual = hasStaticWebEntry();
+    const resolved = mode === 'visual' && canVisual ? 'visual' : 'code';
+    state.diffMode = resolved;
+
+    $('diffVisualModeBtn')?.classList.toggle('active', resolved === 'visual');
+    $('diffCodeModeBtn')?.classList.toggle('active', resolved === 'code');
+    if ($('diffVisualModeBtn')) {
+      $('diffVisualModeBtn').disabled = !canVisual;
+      $('diffVisualModeBtn').style.opacity = canVisual ? '1' : '0.45';
+    }
+
+    $('diffWebWrap')?.classList.toggle('hidden', resolved !== 'visual');
+    $('diffBodyWrap')?.classList.toggle('hidden', resolved !== 'code');
+    if ($('diffFileSelect')) {
+      $('diffFileSelect').classList.toggle('hidden', resolved === 'visual');
+    }
+  }
+
   function renderDiffViewer(preferredPath = null) {
     const select = $('diffFileSelect');
     const origPre = $('diffOriginalPre');
@@ -648,10 +650,19 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     const statsEl = $('diffStatsBadge');
     if (!select || !origPre || !modPre) return;
 
+    // Auto-select Visual Web Diff for web projects unless user explicitly chose Code Diff
+    setDiffMode(state.diffMode || (hasStaticWebEntry() ? 'visual' : 'code'));
+
+    // Always render side-by-side Original vs Transformed live web frames if HTML exists
+    if (hasStaticWebEntry() && $('diffOrigWebFrame') && $('diffModWebFrame')) {
+      $('diffOrigWebFrame').srcdoc = buildCombinedWebHtml(true);
+      $('diffModWebFrame').srcdoc = buildCombinedWebHtml(false);
+    }
+
     const modifiedFiles = [...state.files.values()].filter((f) => f.dirty);
     if (!modifiedFiles.length) {
       select.innerHTML = '<option value="">No modified files yet</option>';
-      origPre.innerHTML = '<div class="diff-line"><span class="ln">-</span><span>No changes to compare yet. Run World-Class Transform or Auto-Fix to generate diffs.</span></div>';
+      origPre.innerHTML = '<div class="diff-line"><span class="ln">-</span><span>No changes to compare yet. Run Optimize &amp; Boost or UI/UX Polish to generate diffs.</span></div>';
       modPre.innerHTML = '';
       if (statsEl) statsEl.textContent = '0 changes';
       return;
@@ -670,7 +681,9 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     origPre.innerHTML = diff.origHtml;
     modPre.innerHTML = diff.modHtml;
     if (statsEl) {
-      statsEl.textContent = `+${diff.added} / -${diff.removed} lines`;
+      statsEl.textContent = state.diffMode === 'visual'
+        ? `${modifiedFiles.length} file(s) upgraded`
+        : `+${diff.added} / -${diff.removed} lines`;
     }
   }
 
@@ -1755,9 +1768,15 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       }
 
+      const diffModeBtn = e.target.closest('[data-diff-mode]');
+      if (diffModeBtn) {
+        state.diffMode = diffModeBtn.dataset.diffMode;
+        renderDiffViewer();
+      }
+
       const vpBtn = e.target.closest('[data-viewport]');
       if (vpBtn) {
-        document.querySelectorAll('.vp-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.webview-viewports .vp-btn').forEach((b) => b.classList.remove('active'));
         vpBtn.classList.add('active');
         const frame = $('fullWebPreviewFrame');
         if (frame) frame.style.width = vpBtn.dataset.viewport;

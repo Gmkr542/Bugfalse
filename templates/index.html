@@ -169,109 +169,91 @@
       <section class="editor-column">
         <div id="tabsStrip" class="tabs-strip hidden"></div>
 
-        <!-- View 1: Phone-Manager Style Project Care & Architecture Overview -->
+        <!-- View 1: Clean Project Overview & Architecture -->
         <div id="architectureView" class="studio-view-pane hidden">
           <div class="arch-container">
-            <!-- Hero Health Score Ring Card -->
-            <div id="pmHeroCard" class="pm-hero-card">
-              <div class="pm-ring-box" aria-label="Project Health Score">
-                <svg class="pm-ring-svg" viewBox="0 0 120 120">
-                  <circle class="pm-ring-track" cx="60" cy="60" r="50"></circle>
-                  <circle id="pmHealthArc" class="pm-ring-fill" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="31.4"></circle>
-                </svg>
-                <div class="pm-ring-center">
-                  <span id="pmHealthScore" class="pm-score-num">90</span>
-                  <span id="pmHealthLabel" class="pm-score-tag">HEALTHY</span>
-                </div>
-              </div>
-
-              <div class="pm-hero-info">
-                <div class="pm-status-row">
-                  <span id="pmScanStatePill" class="pm-state-pill">● Ready &amp; Protected</span>
-                  <span id="pmStackPill" class="pm-meta-pill">WORKSPACE</span>
+            <!-- Clean Overview Header Card -->
+            <div id="cleanHeroCard" class="clean-hero-card">
+              <div class="clean-hero-main">
+                <div class="clean-meta-row">
+                  <span id="cleanStatePill" class="clean-status-pill">Ready</span>
+                  <span id="cleanStackPill" class="clean-stack-pill">WORKSPACE</span>
                 </div>
                 <h2 id="archProjectTitle" class="arch-title">Workspace Project</h2>
                 <p id="archProjectSummary" class="arch-summary">Analyzing repository structure, entry points, and module dependencies...</p>
 
-                <!-- Live Scan Progress Bar (animates during Boost / Scan) -->
-                <div id="pmProgressWrap" class="pm-progress-wrap hidden">
-                  <div class="pm-progress-top">
-                    <span id="pmProgressStep">Scanning modules...</span>
-                    <span id="pmProgressPct">0%</span>
+                <!-- Subtle Progress Bar during active multi-step runs -->
+                <div id="cleanProgressWrap" class="clean-progress-wrap hidden">
+                  <div class="clean-progress-top">
+                    <span id="cleanProgressStep">Processing...</span>
+                    <span id="cleanProgressPct">0%</span>
                   </div>
-                  <div class="pm-progress-bar"><div id="pmProgressFill" class="pm-progress-fill" style="width:0%"></div></div>
+                  <div class="clean-progress-bar"><div id="cleanProgressFill" class="clean-progress-fill" style="width:0%"></div></div>
                 </div>
+              </div>
 
-                <div class="pm-hero-cta-row">
-                  <button type="button" id="pmOptimizeNowBtn" class="pm-boost-btn" data-cmd="run-autopilot">
-                    <span class="boost-bolt">⚡</span>
-                    <span>Optimize &amp; Boost Now</span>
-                  </button>
-                  <button type="button" class="btn" data-studio-view="webview">Web View</button>
-                  <button type="button" class="btn" data-studio-view="editor">Code Editor</button>
-                  <button type="button" class="btn" data-studio-view="diff">Diff Viewer</button>
-                </div>
+              <div class="clean-hero-actions">
+                <button type="button" id="cleanRunAllBtn" class="btn primary" data-cmd="run-autopilot">Run Full Polish</button>
+                <button type="button" class="btn" data-studio-view="webview">Web View</button>
+                <button type="button" class="btn" data-studio-view="editor">Code Editor</button>
+                <button type="button" class="btn" data-studio-view="diff">Diff Viewer</button>
               </div>
             </div>
 
-            <!-- 4-Tile Phone Manager Diagnostic Grid -->
-            <div class="pm-tiles-grid">
-              <button type="button" class="pm-tile" data-repo-ai="fix">
-                <div class="pm-tile-top">
-                  <span class="pm-tile-icon cyan">🛡</span>
-                  <span id="pmTileFixStatus" class="pm-tile-badge good">Auto-Protected</span>
+            <!-- 4 Clean Studio Action Cards -->
+            <div class="clean-actions-grid">
+              <button type="button" class="clean-action-card" data-repo-ai="fix">
+                <div class="clean-action-top">
+                  <strong>Fix Issues</strong>
+                  <span id="cleanFixTag" class="clean-tag">Auto</span>
                 </div>
-                <strong>Bug Scan &amp; Repair</strong>
-                <span>Deep sweep for syntax errors, broken imports &amp; runtime edge cases</span>
+                <span>Repair syntax errors, broken imports, and runtime edge cases</span>
               </button>
 
-              <button type="button" class="pm-tile" data-repo-ai="improve">
-                <div class="pm-tile-top">
-                  <span class="pm-tile-icon green">⚡</span>
-                  <span id="pmTileBoostStatus" class="pm-tile-badge">Ready to Boost</span>
+              <button type="button" class="clean-action-card" data-repo-ai="transform">
+                <div class="clean-action-top">
+                  <strong>UI &amp; Design Polish</strong>
+                  <span class="clean-tag">Transform</span>
                 </div>
-                <strong>Code Boost &amp; Cleanup</strong>
-                <span>Optimize performance, strip dead code &amp; streamline module logic</span>
+                <span>Refine layout, spacing, responsiveness, and visual hierarchy</span>
               </button>
 
-              <button type="button" class="pm-tile" data-repo-ai="security">
-                <div class="pm-tile-top">
-                  <span class="pm-tile-icon violet">🔒</span>
-                  <span id="pmTileSecStatus" class="pm-tile-badge">Audit Ready</span>
+              <button type="button" class="clean-action-card" data-repo-ai="improve">
+                <div class="clean-action-top">
+                  <strong>Optimize Code</strong>
+                  <span id="cleanOptTag" class="clean-tag">Clean</span>
                 </div>
-                <strong>Security &amp; Key Shield</strong>
-                <span>Check exposed credentials, unsafe DOM injection &amp; input guards</span>
+                <span>Simplify logic, remove unused code, and improve structure</span>
               </button>
 
-              <button type="button" class="pm-tile" data-repo-ai="transform">
-                <div class="pm-tile-top">
-                  <span class="pm-tile-icon amber">✦</span>
-                  <span id="pmTileUiStatus" class="pm-tile-badge">Upgrade Available</span>
+              <button type="button" class="clean-action-card" data-repo-ai="security">
+                <div class="clean-action-top">
+                  <strong>Security Review</strong>
+                  <span class="clean-tag">Audit</span>
                 </div>
-                <strong>UI/UX &amp; Design Polish</strong>
-                <span>Elevate responsive layout, typography, accessibility &amp; visual polish</span>
+                <span>Check exposed secrets, unsafe DOM injection, and input guards</span>
               </button>
             </div>
 
-            <!-- Clean Compact Metrics Strip -->
+            <!-- Compact Metrics Row -->
             <div id="archMetricsGrid" class="arch-metrics-grid"></div>
 
-            <!-- Organized Entry Points & Folder Architecture -->
+            <!-- Entry Points & Folder Structure -->
             <div class="arch-two-col">
               <div class="arch-card">
                 <div class="arch-card-head">
-                  <strong>Core Entry Points</strong>
-                  <button type="button" id="refreshArchBtn" class="btn small">Deep Scan Overview</button>
+                  <strong>Entry Points</strong>
+                  <button type="button" id="refreshArchBtn" class="btn small">Refresh Overview</button>
                 </div>
                 <div id="archEntryList" class="arch-list"></div>
               </div>
 
               <div class="arch-card">
                 <div class="arch-card-head">
-                  <strong>Organized Folder Map</strong>
+                  <strong>Folder Structure</strong>
                   <span id="archFolderStats" class="term-sub"></span>
                 </div>
-                <div id="archTreeMap" class="pm-folder-groups"></div>
+                <div id="archTreeMap" class="clean-folder-groups"></div>
               </div>
             </div>
           </div>
@@ -301,30 +283,26 @@
           <div class="monaco-wrap">
             <div id="monaco" class="monaco"></div>
 
-            <!-- Initial Workspace Prompt (Clean Phone-Manager Style Launch Hub) -->
+            <!-- Initial Workspace Prompt (Clean Minimal Studio Launch) -->
             <div id="emptyOverlay" class="empty-overlay">
-              <div class="pm-launch-wrap">
-                <div class="pm-launch-badge">AUTONOMOUS PROJECT CARE &amp; STUDIO</div>
-                <h2>BugFalse Project Manager</h2>
-                <p>One-tap health scan, automatic bug repair, code boost, and UI/UX polish for any repository.</p>
-                <div class="pm-launch-grid">
-                  <button id="startNewProjectBtn" class="pm-launch-card primary-card" type="button">
-                    <span class="pm-card-icon cyan">✦</span>
-                    <strong>Create Project with AI</strong>
-                    <span>Generate a clean, structured app from an idea prompt</span>
+              <div class="clean-launch-wrap">
+                <h2>BugFalse</h2>
+                <p>Create a project from an idea, import a GitHub repository, or open local files.</p>
+                <div class="clean-launch-grid">
+                  <button id="startNewProjectBtn" class="clean-launch-card primary-card" type="button">
+                    <strong>Create with AI</strong>
+                    <span>Generate a clean project structure from a prompt</span>
                   </button>
-                  <button id="startGithubBtn" class="pm-launch-card" type="button">
-                    <span class="pm-card-icon green">⇄</span>
+                  <button id="startGithubBtn" class="clean-launch-card" type="button">
                     <strong>Import GitHub Repo</strong>
-                    <span>Load any repo URL with automatic health scan &amp; bug fix</span>
+                    <span>Load from URL with automatic bug &amp; import checks</span>
                   </button>
-                  <button id="startImportBtn" class="pm-launch-card" type="button">
-                    <span class="pm-card-icon violet">▤</span>
+                  <button id="startImportBtn" class="clean-launch-card" type="button">
                     <strong>Import Local Files</strong>
-                    <span>Upload project files or folders for instant diagnostics</span>
+                    <span>Open project files or folders from your device</span>
                   </button>
                 </div>
-                <div id="recentProjectsStrip" class="pm-recent-strip hidden"></div>
+                <div id="recentProjectsStrip" class="clean-recent-strip hidden"></div>
               </div>
             </div>
           </div>
@@ -339,21 +317,45 @@
           </div>
         </div>
 
-        <!-- View 4: Side-by-Side Diff Viewer (Spaces-style Changes Inspector) -->
+        <!-- View 4: Dual Visual Web Diff + Side-by-Side Code Diff Viewer -->
         <div id="diffViewPane" class="studio-view-pane diff-stage hidden">
           <div class="diff-toolbar">
             <div class="diff-left">
               <strong>Difference Viewer</strong>
+              <div class="diff-mode-pills" role="group" aria-label="Diff Mode">
+                <button type="button" id="diffVisualModeBtn" class="vp-btn active" data-diff-mode="visual">Visual Web Diff</button>
+                <button type="button" id="diffCodeModeBtn" class="vp-btn" data-diff-mode="code">Code Diff</button>
+              </div>
               <select id="diffFileSelect" class="studio-role-select" aria-label="Select modified file"></select>
               <span id="diffStatsBadge" class="term-sub"></span>
             </div>
             <div class="diff-actions">
-              <button type="button" id="acceptFileDiffBtn" class="btn small primary">Accept File Change</button>
+              <button type="button" id="acceptFileDiffBtn" class="btn small primary">Accept Change</button>
               <button type="button" id="revertFileDiffBtn" class="btn small">Revert File</button>
               <button type="button" id="diffDownloadZipBtn" class="btn small">Download Modified ZIP</button>
             </div>
           </div>
-          <div id="diffBodyWrap" class="diff-body-wrap">
+
+          <!-- Visual Web View Side-by-Side Comparison (Before vs After UI) -->
+          <div id="diffWebWrap" class="diff-body-wrap">
+            <div class="diff-col">
+              <div class="diff-col-head">
+                <span>BEFORE (ORIGINAL UI)</span>
+                <span class="diff-tag-orig">Original</span>
+              </div>
+              <iframe id="diffOrigWebFrame" class="diff-web-frame" title="Original Web View" sandbox="allow-scripts"></iframe>
+            </div>
+            <div class="diff-col">
+              <div class="diff-col-head">
+                <span>AFTER (TRANSFORMED UI)</span>
+                <span class="diff-tag-mod">Upgraded</span>
+              </div>
+              <iframe id="diffModWebFrame" class="diff-web-frame" title="Transformed Web View" sandbox="allow-scripts"></iframe>
+            </div>
+          </div>
+
+          <!-- Line-by-Line Code Comparison -->
+          <div id="diffBodyWrap" class="diff-body-wrap hidden">
             <div class="diff-col">
               <div class="diff-col-head">ORIGINAL (BEFORE)</div>
               <pre id="diffOriginalPre" class="diff-code-pre"></pre>
