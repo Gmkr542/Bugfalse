@@ -12,6 +12,8 @@
     php:'php', rb:'ruby', swift:'swift', kt:'kotlin', xml:'xml', svg:'xml'
   };
   const WEB_LANGS = new Set(['html', 'css', 'javascript', 'typescript']);
+  const PROJECTS_STORAGE_KEY = 'bf-saved-projects-v1';
+
   const SAMPLE_CODE = `def calculate_total(items):
     total = 0
     for item in items:
@@ -24,19 +26,23 @@ print(calculate_total([]))
 `;
 
   const TERMINAL_COMMANDS = [
+    { cmd: '/transform', desc: '[Project] World-Class Transformation across entire project' },
+    { cmd: '/project-improve', desc: '[Project] Improve code quality & structure across project' },
+    { cmd: '/project-fix', desc: '[Project] Fix cross-file bugs & imports across project' },
+    { cmd: '/generate ', desc: '[Project] Generate a complete project from an idea prompt' },
+    { cmd: '/project-update ', desc: '[Project] Apply custom update across all project files' },
     { cmd: '/fix', desc: '[File] Auto-fix bugs in the active file' },
     { cmd: '/improve', desc: '[File] Improve readability & structure of active file' },
     { cmd: '/update ', desc: '[File] Update active file (e.g. /update add logging)' },
-    { cmd: '/repo-overview', desc: '[Repo] Map & summarize the entire repository' },
-    { cmd: '/repo-audit', desc: '[Repo] Cross-file bug, import & config audit' },
-    { cmd: '/repo-update ', desc: '[Repo] Coordinated multi-file AI update across repo' },
     { cmd: '/run', desc: 'Execute the active file' },
-    { cmd: '/import ', desc: 'Import a public GitHub repo (e.g. /import owner/repo)' },
+    { cmd: '/import ', desc: 'Import a GitHub repo (e.g. /import owner/repo)' },
     { cmd: '/explain', desc: 'Explain what the active file does' },
     { cmd: '/clear', desc: 'Clear terminal history' },
   ];
 
   const state = {
+    projectId: 'default',
+    projectName: 'workspace',
     files: new Map(),
     active: null,
     editor: null,
@@ -51,7 +57,7 @@ print(calculate_total([]))
     previousCode: null,
     previousRepoSnapshot: null,
     lastRepo: null,
-    fileFilter: "",
+    fileFilter: '',
     collapsedFolders: new Set(),
     termHistory: [],
     termHistoryIdx: -1,
@@ -59,10 +65,13 @@ print(calculate_total([]))
     busyAi: false,
     previewTimer: null,
     contextTimer: null,
+    saveTimer: null,
   };
 
   const current = () => (state.active ? state.files.get(state.active) : null);
   const langFor = (name) => LANGS[(name.split('.').pop() || '').toLowerCase()] || 'plaintext';
+  const sanitizeArchiveName = (raw) => String(raw || 'bugfalse-project').trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'bugfalse-project';
+
   const isWebWorkspace = () => {
     const f = current();
     if (!f) return false;
@@ -84,6 +93,170 @@ print(calculate_total([]))
   function showTerminal() {
     $('aiTerminalDrawer').classList.remove('hidden');
     requestAnimationFrame(() => state.editor?.layout());
+  }
+
+  // ── Multi-Project Local Registry ──
+  function readSavedProjects() {
+    try {
+      const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function persistCurrentProject() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      try {
+        const store = readSavedProjects();
+        const filesObj = {};
+        state.files.forEach((f) => { filesObj[f.name] = f.content; });
+        store[state.projectId] = {
+          id: state.projectId,
+          name: state.projectName,
+          lastRepo: state.lastRepo,
+          active: state.active,
+          files: filesObj,
+          updatedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+      } catch {
+        // Ignore quota limits for oversized repos
+      }
+    }, 400);
+  }
+
+  function loadSavedProject(projectId) {
+    const store = readSavedProjects();
+    const proj = store[projectId];
+    if (!proj) return;
+    state.projectId = proj.id;
+    state.projectName = proj.name || 'project';
+    state.lastRepo = proj.lastRepo || null;
+    state.previousCode = null;
+    state.previousRepoSnapshot = null;
+    $('undoAiBtn').classList.add('hidden');
+    state.files.clear();
+
+    const entries = Object.entries(proj.files || {});
+    entries.forEach(([path, content]) => openFile(path, content, false));
+    if (entries.length) {
+      const nextActive = proj.active && state.files.has(proj.active) ? proj.active : entries[0][0];
+      activateFile(nextActive);
+      $('fileDrawer').classList.remove('hidden');
+    } else {
+      state.active = null;
+      if (state.editor) {
+        state.suppressChange = true;
+        state.editor.setValue('');
+        state.suppressChange = false;
+      }
+      renderTabsAndFiles();
+      updateLayoutState();
+    }
+  }
+
+  function startNewProject(name, initialFiles = null, repoMeta = null) {
+    const cleanName = (name || '').trim() || `project-${Object.keys(readSavedProjects()).length + 1}`;
+    state.projectId = `proj_${Date.now()}`;
+    state.projectName = cleanName;
+    state.lastRepo = repoMeta;
+    state.previousCode = null;
+    state.previousRepoSnapshot = null;
+    $('undoAiBtn').classList.add('hidden');
+    state.files.clear();
+
+    if (initialFiles && Object.keys(initialFiles).length) {
+      const entries = Object.entries(initialFiles);
+      entries.forEach(([path, content]) => openFile(path, content, false));
+      activateFile(entries[0][0]);
+      $('fileDrawer').classList.remove('hidden');
+    } else {
+      state.active = null;
+      if (state.editor) {
+        state.suppressChange = true;
+        state.editor.setValue('');
+        state.suppressChange = false;
+      }
+      renderTabsAndFiles();
+      updateLayoutState();
+    }
+    persistCurrentProject();
+  }
+
+  // ── GitHub-Style Downloadable ZIP Generator ──
+  async function downloadProjectZip(onlyModified = false) {
+    if (!state.files.size) {
+      showTerminal();
+      logTerminal('No project files open to export as ZIP.', 'err');
+      return;
+    }
+    syncEditor();
+
+    const files = {};
+    const onlyPaths = [];
+    state.files.forEach((f) => {
+      files[f.name] = f.content;
+      if (!onlyModified || f.dirty) onlyPaths.push(f.name);
+    });
+
+    if (!onlyPaths.length) {
+      showTerminal();
+      logTerminal('No modified files to export. Use "Download Project ZIP" for the full project.', 'sys');
+      return;
+    }
+
+    const baseName = state.lastRepo
+      ? `${state.lastRepo.label.replace(/[/@]+/g, '-')}`
+      : sanitizeArchiveName(state.projectName);
+    const archiveSlug = onlyModified ? `${baseName}-updates` : baseName;
+
+    showTerminal();
+    logTerminal(`Packaging ${onlyPaths.length} file(s) into ${archiveSlug}.zip...`, 'sys');
+
+    try {
+      const res = await fetch('/export/zip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_name: archiveSlug,
+          files,
+          only_paths: onlyModified ? onlyPaths : null,
+          wrap_in_root_folder: true,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || `Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${archiveSlug}.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      logTerminal(`Downloaded ${archiveSlug}.zip (${onlyPaths.length} files).`, 'ai');
+    } catch (err) {
+      // Fallback to client-side JSZip if backend route is unreachable
+      if (typeof JSZip !== 'undefined') {
+        const zip = new JSZip();
+        const root = zip.folder(archiveSlug);
+        onlyPaths.forEach((p) => root.file(p, files[p]));
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${archiveSlug}.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        logTerminal(`Downloaded ${archiveSlug}.zip (${onlyPaths.length} files).`, 'ai');
+      } else {
+        logTerminal(`ZIP Export Error: ${err?.message || String(err)}`, 'err');
+      }
+    }
   }
 
   // ── Top-Right AI Availability Status Check ──
@@ -220,18 +393,18 @@ print(calculate_total([]))
       : '<div class="t-entry sys" style="padding:10px">No files match filter.</div>';
 
     const repoBadge = $('repoScopeBadge');
-    const repoBtn = $('repoNavBtn');
+    const projBtn = $('projectNavBtn');
     if (state.lastRepo) {
       repoBadge.textContent = `${state.lastRepo.label} (${state.files.size})`;
       repoBadge.classList.remove('hidden');
-      repoBtn?.classList.add('has-repo');
-    } else if (state.files.size > 1) {
-      repoBadge.textContent = `Workspace (${state.files.size} files)`;
+      projBtn?.classList.add('has-repo');
+    } else if (state.files.size > 0) {
+      repoBadge.textContent = `${state.projectName} (${state.files.size})`;
       repoBadge.classList.remove('hidden');
-      repoBtn?.classList.add('has-repo');
+      projBtn?.classList.add('has-repo');
     } else {
       repoBadge.classList.add('hidden');
-      repoBtn?.classList.remove('has-repo');
+      projBtn?.classList.remove('has-repo');
     }
 
     const cur = current();
@@ -278,7 +451,7 @@ print(calculate_total([]))
     if (!wasHidden) return;
 
     if (!state.files.size) {
-      menu.innerHTML = '<button type="button" data-cmd="new-file" role="menuitem"><span>+ New File...</span></button>' +
+      menu.innerHTML = '<button type="button" data-cmd="new-project" role="menuitem"><span>+ New Project...</span></button>' +
         '<button type="button" data-cmd="github-import" role="menuitem"><span>Import GitHub Repo...</span></button>';
     } else {
       const activeDir = current() ? folderOf(current().name) : null;
@@ -336,6 +509,7 @@ print(calculate_total([]))
     if (state.files.size > 1) $('fileDrawer').classList.remove('hidden');
     if (activate) activateFile(name);
     else renderTabsAndFiles();
+    persistCurrentProject();
   }
 
   function activateFile(name) {
@@ -352,6 +526,7 @@ print(calculate_total([]))
     renderTabsAndFiles();
     updateLayoutState();
     scheduleAutoFetchContext();
+    persistCurrentProject();
   }
 
   function closeFile(name) {
@@ -374,6 +549,7 @@ print(calculate_total([]))
     } else {
       renderTabsAndFiles();
     }
+    persistCurrentProject();
   }
 
   function syncEditor() {
@@ -384,6 +560,7 @@ print(calculate_total([]))
       f.content = val;
       f.dirty = val !== f.original;
       renderTabsAndFiles();
+      persistCurrentProject();
     }
   }
 
@@ -417,11 +594,12 @@ print(calculate_total([]))
       const entries = Object.entries(data.files || {});
       if (!entries.length) throw new Error('No supported source files found.');
 
-      state.lastRepo = { label: `${data.owner}/${data.repo}@${data.branch || 'main'}`, url: data.repo_url || `https://github.com/${data.owner}/${data.repo}`, branch: data.branch || 'main' };
-      state.files.clear();
-      entries.forEach(([path, code]) => openFile(path, code, false));
-      activateFile(entries[0][0]);
-      $('fileDrawer').classList.remove('hidden');
+      const repoMeta = {
+        label: `${data.owner}/${data.repo}@${data.branch || 'main'}`,
+        url: data.repo_url || `https://github.com/${data.owner}/${data.repo}`,
+        branch: data.branch || 'main',
+      };
+      startNewProject(data.repo, data.files, repoMeta);
 
       logTerminal(`Loaded ${data.imported_count} files from ${data.owner}/${data.repo}@${data.branch}.`, 'ai');
       if (modalStatus) {
@@ -439,12 +617,12 @@ print(calculate_total([]))
     }
   }
 
-  // ── AI Actions: Fix, Improve, Update ──
+  // ── Single-File AI Actions: Fix, Improve, Update ──
   async function runAiAction(mode, instruction = '') {
     const f = current();
     showTerminal();
     if (!f) {
-      logTerminal('Open or create a file first before running AI actions.', 'err');
+      logTerminal('Open or create a file first before running single-file AI actions.', 'err');
       return;
     }
     if (state.busyAi) return;
@@ -483,10 +661,7 @@ print(calculate_total([]))
       const revised = typeof data.fixed_code === 'string' ? data.fixed_code : '';
       if (revised.trim() && revised.trim() !== beforeCode.trim()) {
         state.previousCode = { name: f.name, content: beforeCode };
-        const oldLines = beforeCode.split('\n').length;
-        const newLines = revised.split('\n').length;
-        const delta = newLines - oldLines;
-        const deltaText = delta === 0 ? `${newLines} lines` : `${newLines} lines (${delta > 0 ? '+' + delta : delta})`;
+        state.previousRepoSnapshot = null;
         f.content = revised;
         f.dirty = revised !== f.original;
         if (state.editor) {
@@ -496,6 +671,7 @@ print(calculate_total([]))
         }
         renderTabsAndFiles();
         refreshPreview();
+        persistCurrentProject();
         $('undoAiBtn').classList.remove('hidden');
         logTerminal(`✔ Applied AI ${mode} to ${f.name}.\n${data.analysis || ''}`, 'ai');
       } else {
@@ -516,11 +692,11 @@ print(calculate_total([]))
     }
   }
 
-  // ── Whole-Repository AI Actions: Overview, Cross-File Audit, Multi-File Update ──
+  // ── Whole-Project AI Actions: Generate, Transform, Improve, Fix, Overview, Audit, Update ──
   async function runRepoAction(mode = 'overview', instruction = '') {
     showTerminal();
-    if (!state.files.size) {
-      logTerminal('Import a GitHub repository or open workspace files first to use Repo AI tools.', 'err');
+    if (mode !== 'generate' && !state.files.size) {
+      logTerminal('Create a new project or import files/GitHub repo first.', 'err');
       return;
     }
     if (state.busyAi) return;
@@ -528,11 +704,11 @@ print(calculate_total([]))
     syncEditor();
     const filesPayload = {};
     state.files.forEach((f) => { filesPayload[f.name] = f.content; });
-    const repoLabel = state.lastRepo?.label || `Workspace (${state.files.size} files)`;
+    const repoLabel = state.lastRepo?.label || state.projectName || `Project (${state.files.size} files)`;
 
     state.busyAi = true;
-    $('terminalSubStatus').textContent = `Repo AI (${mode})...`;
-    logTerminal(`> Repo AI [${mode}] across ${state.files.size} file(s)${instruction ? ': ' + instruction : ''}`, 'user');
+    $('terminalSubStatus').textContent = `Project AI (${mode})...`;
+    logTerminal(`> Project AI [${mode}]${instruction ? ': ' + instruction : ''}`, 'user');
 
     try {
       const res = await fetch('/debug/repo', {
@@ -547,21 +723,21 @@ print(calculate_total([]))
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || `Repo AI failed (${res.status})`);
+      if (!res.ok) throw new Error(data.detail || `Project AI failed (${res.status})`);
       if (data.error) {
-        logTerminal(`Repo AI Error: ${data.error}`, 'err');
+        logTerminal(`Project AI Error: ${data.error}`, 'err');
         return;
       }
 
-      logTerminal(`Repo Summary (${repoLabel}):\n${data.summary || 'Completed.'}`, 'ai');
+      logTerminal(`Project Summary (${repoLabel}):\n${data.summary || 'Completed.'}`, 'ai');
 
       if (data.architecture?.length) {
         logTerminal('Architecture & Entry Points:\n' + data.architecture.map((x) => `  • ${x}`).join('\n'), 'sys');
       }
       if (data.issues?.length) {
         logTerminal(
-          'Cross-File Findings:\n' +
-            data.issues.map((iss) => `  - [${iss.severity || 'issue'}] ${iss.file || 'repo'}${iss.line ? ':' + iss.line : ''} — ${iss.message || ''}`).join('\n'),
+          'Project Findings:\n' +
+            data.issues.map((iss) => `  - [${iss.severity || 'issue'}] ${iss.file || 'project'}${iss.line ? ':' + iss.line : ''} — ${iss.message || ''}`).join('\n'),
           'err'
         );
       }
@@ -577,33 +753,45 @@ print(calculate_total([]))
         state.previousCode = null;
 
         updates.forEach(([path, newContent]) => {
-          const target = state.files.get(path);
-          if (target) {
-            target.content = newContent;
-            target.dirty = newContent !== target.original;
+          const existing = state.files.get(path);
+          if (existing) {
+            existing.content = newContent;
+            existing.dirty = newContent !== existing.original;
             if (state.active === path && state.editor) {
               state.suppressChange = true;
               state.editor.setValue(newContent);
               state.suppressChange = false;
             }
+          } else {
+            state.files.set(path, {
+              name: path,
+              content: newContent,
+              original: mode === 'generate' ? newContent : '',
+              language: langFor(path),
+              dirty: mode !== 'generate',
+            });
           }
         });
 
+        if (!state.active || !state.files.has(state.active)) {
+          activateFile(updates[0][0]);
+        }
         $('fileDrawer').classList.remove('hidden');
         renderTabsAndFiles();
         refreshPreview();
+        persistCurrentProject();
         $('undoAiBtn').classList.remove('hidden');
         logTerminal(
-          `Updated ${updates.length} file(s) across repository:\n` +
+          `Updated ${updates.length} project file(s):\n` +
             updates.map(([p]) => `  ✔ ${p}`).join('\n') +
-            `\nUse 'Undo AI Edit' to revert all repo changes or File -> Commit & Push to GitHub to publish.`,
+            `\nUse 'Undo AI Edit' to revert, Project -> Download Project ZIP, or Commit & Push to GitHub.`,
           'ai'
         );
-      } else if (mode === 'update') {
-        logTerminal('No multi-file edits were produced for that instruction.', 'sys');
+      } else if (['update', 'transform', 'improve', 'fix', 'generate'].includes(mode)) {
+        logTerminal('No file changes were returned for that action.', 'sys');
       }
     } catch (err) {
-      logTerminal(`Repo AI Error: ${err?.message || String(err)}`, 'err');
+      logTerminal(`Project AI Error: ${err?.message || String(err)}`, 'err');
     } finally {
       state.busyAi = false;
       $('terminalSubStatus').textContent = 'Ready';
@@ -676,14 +864,20 @@ print(calculate_total([]))
       $('terminalLog').innerHTML = '';
       return;
     }
+    if (text === '/transform') return runRepoAction('transform');
+    if (text === '/project-improve') return runRepoAction('improve');
+    if (text === '/project-fix') return runRepoAction('fix');
+    if (text.startsWith('/generate ')) {
+      const idea = text.slice(10).trim();
+      startNewProject('ai-generated-app');
+      return runRepoAction('generate', idea);
+    }
+    if (text.startsWith('/project-update ')) return runRepoAction('update', text.slice(16).trim());
     if (text === '/fix') return runAiAction('fix');
     if (text === '/improve') return runAiAction('improve');
     if (text === '/analyze') return runAiAction('analyze');
     if (text === '/security') return runAiAction('security');
     if (text === '/tests') return runAiAction('tests');
-    if (text === '/repo-overview') return runRepoAction('overview');
-    if (text === '/repo-audit') return runRepoAction('audit');
-    if (text.startsWith('/repo-update ')) return runRepoAction('update', text.slice(13).trim());
     if (text === '/run') return runActiveFile();
     if (text.startsWith('/update ')) return runAiAction('update', text.slice(8).trim());
     if (text.startsWith('/import ')) return importGithubRepo(text.slice(8).trim());
@@ -785,6 +979,25 @@ print(calculate_total([]))
     }
   }
 
+  function openSwitchProjectModal() {
+    const listEl = $('savedProjectsList');
+    const store = readSavedProjects();
+    const projects = Object.values(store).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    if (!projects.length) {
+      listEl.innerHTML = '<div class="t-entry sys">No saved projects yet. Use Project -> New Project or Import Project.</div>';
+    } else {
+      listEl.innerHTML = projects.map((p) => {
+        const count = Object.keys(p.files || {}).length;
+        const activeTag = p.id === state.projectId ? ' (current)' : '';
+        return `<button type="button" class="btn" style="justify-content:space-between;width:100%" data-load-proj="${esc(p.id)}">` +
+          `<span><strong>${esc(p.name)}</strong>${activeTag}</span>` +
+          `<span style="color:var(--muted)">${count} file${count === 1 ? '' : 's'}</span>` +
+          `</button>`;
+      }).join('');
+    }
+    $('switchProjectModal').classList.remove('hidden');
+  }
+
   function init() {
     document.body.classList.toggle('light', state.theme === 'light');
     refreshAiAvailability();
@@ -813,7 +1026,7 @@ print(calculate_total([]))
       };
     }
 
-    // Top Nav Dropdowns (File, View, Run, AI)
+    // Top Nav Dropdowns (File, View, Run, AI, Project)
     document.querySelectorAll('.nav-btn[data-menu]').forEach((btn) => {
       btn.onclick = (e) => {
         e.stopPropagation();
@@ -838,12 +1051,25 @@ print(calculate_total([]))
     document.addEventListener('click', async (e) => {
       const cmd = e.target.closest('[data-cmd]')?.dataset.cmd;
       if (cmd) {
+        if (cmd === 'new-project' || cmd === 'new-project-ai') {
+          $('newProjectNameInput').value = '';
+          $('newProjectPromptInput').value = '';
+          $('newProjectModal').classList.remove('hidden');
+          (cmd === 'new-project-ai' ? $('newProjectPromptInput') : $('newProjectNameInput')).focus();
+        }
+        if (cmd === 'switch-project') openSwitchProjectModal();
         if (cmd === 'new-file') { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); }
+        if (cmd === 'new-folder') { $('newFolderModal').classList.remove('hidden'); $('newFolderInput').focus(); }
         if (cmd === 'load-sample') openFile('main.py', SAMPLE_CODE);
         if (cmd === 'open-files') $('fileInput').click();
         if (cmd === 'open-folder') $('folderInput').click();
         if (cmd === 'github-import') { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); }
-        if (cmd === 'github-push') { $('pushStatusMsg').textContent = ''; if (state.lastRepo) { $('pushRepoInput').value = state.lastRepo.url; $('pushBranchInput').value = state.lastRepo.branch; } $('pushScopeInput').value = $('pushAllFilesToggle')?.checked ? 'All workspace files' : (current()?.name || 'Active file'); $('githubPushModal').classList.remove('hidden'); }
+        if (cmd === 'github-push') {
+          $('pushStatusMsg').textContent = '';
+          if (state.lastRepo) { $('pushRepoInput').value = state.lastRepo.url; $('pushBranchInput').value = state.lastRepo.branch; }
+          $('pushScopeInput').value = $('pushAllFilesToggle')?.checked ? 'All project files' : (current()?.name || 'Active file');
+          $('githubPushModal').classList.remove('hidden');
+        }
         if (cmd === 'save-file') {
           const f = current();
           if (f) {
@@ -851,27 +1077,17 @@ print(calculate_total([]))
             f.original = f.content;
             f.dirty = false;
             renderTabsAndFiles();
+            persistCurrentProject();
             if (state.autoImprove) await runAiAction('improve');
           }
         }
-        if (cmd === 'find-file') { $('fileDrawer').classList.remove('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
+        if (cmd === 'find-file') { $('fileDrawer').classList.remove('hidden'); $('fileFilterInput')?.focus(); requestAnimationFrame(() => state.editor?.layout()); }
         if (cmd === 'rename-file') {
           const f = current();
           if (f) { $('renameFileInput').value = f.name; $('renameModal').classList.remove('hidden'); $('renameFileInput').focus(); }
         }
-        if (cmd === 'download-zip') {
-          if (!state.files.size) return;
-          syncEditor();
-          if (typeof JSZip !== 'undefined') {
-            const zip = new JSZip();
-            state.files.forEach((f) => zip.file(f.name, f.content));
-            const blob = await zip.generateAsync({ type: 'blob' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'bugfalse-workspace.zip';
-            a.click();
-          }
-        }
+        if (cmd === 'download-zip') await downloadProjectZip(false);
+        if (cmd === 'download-updates-zip') await downloadProjectZip(true);
         if (cmd === 'close-file' && current()) closeFile(current().name);
         if (cmd === 'toggle-files') { $('fileDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
         if (cmd === 'toggle-terminal') { $('aiTerminalDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
@@ -891,6 +1107,12 @@ print(calculate_total([]))
         if (cmd === 'clear-terminal') $('terminalLog').innerHTML = '';
         if (cmd === 'open-terminal') { showTerminal(); $('terminalInput').focus(); }
         if (cmd === 'open-settings') $('settingsModal').classList.remove('hidden');
+      }
+
+      const loadProjId = e.target.closest('[data-load-proj]')?.dataset.loadProj;
+      if (loadProjId) {
+        loadSavedProject(loadProjId);
+        $('switchProjectModal').classList.add('hidden');
       }
 
       const repoAiMode = e.target.closest('[data-repo-ai]')?.dataset.repoAi;
@@ -940,9 +1162,7 @@ print(calculate_total([]))
       }
 
       const pickFile = e.target.closest('[data-pick-file]');
-      if (pickFile) {
-        activateFile(pickFile.dataset.pickFile);
-      }
+      if (pickFile) activateFile(pickFile.dataset.pickFile);
 
       const fileItem = e.target.closest('[data-file-item]');
       if (fileItem) activateFile(fileItem.dataset.fileItem);
@@ -976,13 +1196,28 @@ print(calculate_total([]))
     });
 
     // Empty Overlay & Drawer Buttons
-    $('startWriteBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
+    $('startNewProjectBtn').onclick = () => { $('newProjectModal').classList.remove('hidden'); $('newProjectNameInput').focus(); };
     $('startImportBtn').onclick = () => $('fileInput').click();
     $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerNewBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
+    $('drawerZipBtn').onclick = () => downloadProjectZip(false);
     $('drawerGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerCloseBtn').onclick = () => { $('fileDrawer').classList.add('hidden'); requestAnimationFrame(() => state.editor?.layout()); };
     $('refreshPreviewBtn').onclick = refreshPreview;
+
+    // New Project Modal Buttons
+    $('createBlankProjectBtn').onclick = () => {
+      const name = $('newProjectNameInput').value.trim() || 'new-project';
+      $('newProjectModal').classList.add('hidden');
+      startNewProject(name, { 'main.py': SAMPLE_CODE });
+    };
+    $('generateAiProjectBtn').onclick = () => {
+      const name = $('newProjectNameInput').value.trim() || 'ai-project';
+      const prompt = $('newProjectPromptInput').value.trim();
+      $('newProjectModal').classList.add('hidden');
+      startNewProject(name);
+      runRepoAction('generate', prompt);
+    };
 
     // Terminal Controls
     $('clearTermBtn').onclick = () => { $('terminalLog').innerHTML = ''; };
@@ -1018,6 +1253,11 @@ print(calculate_total([]))
     };
     $('undoAiBtn').onclick = () => {
       if (state.previousRepoSnapshot) {
+        for (const key of [...state.files.keys()]) {
+          if (!state.previousRepoSnapshot.has(key)) {
+            state.files.delete(key);
+          }
+        }
         state.previousRepoSnapshot.forEach((oldContent, name) => {
           const f = state.files.get(name);
           if (f) {
@@ -1031,7 +1271,8 @@ print(calculate_total([]))
           }
         });
         renderTabsAndFiles();
-        logTerminal('Reverted last repo-wide multi-file AI update.', 'sys');
+        persistCurrentProject();
+        logTerminal('Reverted last whole-project AI update.', 'sys');
         state.previousRepoSnapshot = null;
         $('undoAiBtn').classList.add('hidden');
         return;
@@ -1047,12 +1288,12 @@ print(calculate_total([]))
           state.suppressChange = false;
         }
         renderTabsAndFiles();
+        persistCurrentProject();
         logTerminal(`Reverted last AI change on ${f.name}.`, 'sys');
       }
       state.previousCode = null;
       $('undoAiBtn').classList.add('hidden');
     };
-
 
     // GitHub Push from Web UI
     const savedGhToken = () => (localStorage.getItem('bf-gh-token') || '').trim();
@@ -1118,6 +1359,7 @@ print(calculate_total([]))
             }
           });
           renderTabsAndFiles();
+          persistCurrentProject();
           msgEl.textContent = `Pushed ${data.pushed_count} file(s) to ${data.owner}/${data.repo}@${data.branch}.`;
           msgEl.className = 'modal-msg ok';
           logTerminal(`Pushed ${data.pushed_count} file(s) to ${data.owner}/${data.repo}@${data.branch}: ${message}`, 'ai');
@@ -1161,15 +1403,24 @@ print(calculate_total([]))
     };
 
     $('createFileBtn').onclick = () => {
-      const name = $('newFileInput').value.trim() || 'main.py';
+      const name = $('newFileInput').value.trim().replace(/^\/+/, '') || 'main.py';
       $('newFileModal').classList.add('hidden');
       openFile(name, '');
     };
     $('newFileInput').onkeydown = (e) => { if (e.key === 'Enter') $('createFileBtn').click(); };
 
+    $('createFolderBtn').onclick = () => {
+      const folder = $('newFolderInput').value.trim().replace(/^\/+|\/+$/g, '');
+      $('newFolderModal').classList.add('hidden');
+      $('newFolderInput').value = '';
+      if (!folder) return;
+      openFile(`${folder}/README.md`, `# ${folder.split('/').pop()}\n`);
+    };
+    $('newFolderInput').onkeydown = (e) => { if (e.key === 'Enter') $('createFolderBtn').click(); };
+
     $('confirmRenameBtn').onclick = () => {
       const f = current();
-      const next = $('renameFileInput').value.trim();
+      const next = $('renameFileInput').value.trim().replace(/^\/+/, '');
       $('renameModal').classList.add('hidden');
       if (!f || !next || next === f.name || state.files.has(next)) return;
       state.files.delete(f.name);
@@ -1214,7 +1465,7 @@ print(calculate_total([]))
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         const f = current();
-        if (f) { syncEditor(); f.original = f.content; f.dirty = false; renderTabsAndFiles(); if (state.autoImprove) runAiAction('improve'); }
+        if (f) { syncEditor(); f.original = f.content; f.dirty = false; renderTabsAndFiles(); persistCurrentProject(); if (state.autoImprove) runAiAction('improve'); }
       }
       if (mod && e.key === 'Enter') { e.preventDefault(); runActiveFile(); }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'g') {

@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 
 from routes.chatbot import router as chatbot_router
 from routes.debug import router as debug_router
+from routes.export_zip import router as export_router
 from routes.execute import router as execute_router
 from routes.github_import import router as github_router
 from routes.runtime import router as runtime_router
@@ -29,7 +30,7 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app = FastAPI(
     title="BugFalse",
     description="Full-screen AI coding workspace with GitHub import, AI terminal, and auto-fix.",
-    version="7.2.0",
+    version="8.0.0",
     docs_url="/docs" if os.getenv("ENABLE_API_DOCS", "true").lower() == "true" else None,
     redoc_url=None,
 )
@@ -54,6 +55,7 @@ app.include_router(debug_router, prefix="/debug", tags=["AI Debugging"])
 app.include_router(execute_router, prefix="/execute", tags=["Code Execution"])
 app.include_router(runtime_router, prefix="/runtime", tags=["Runtime"])
 app.include_router(github_router, prefix="/github", tags=["GitHub Import"])
+app.include_router(export_router, prefix="/export", tags=["Project Export"])
 
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
 _LAST_CLEANUP = 0.0
@@ -106,7 +108,7 @@ async def security_and_request_middleware(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = (
         "no-store"
-        if request.url.path.startswith(("/debug", "/execute", "/github", "/chatbot"))
+        if request.url.path.startswith(("/debug", "/execute", "/github", "/chatbot", "/export"))
         else "no-cache"
     )
     return response

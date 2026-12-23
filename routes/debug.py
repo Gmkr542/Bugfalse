@@ -20,7 +20,7 @@ from services.groq_service import (
 router = APIRouter()
 MAX_CODE_CHARS = 100_000
 ALLOWED_MODES = {"analyze", "fix", "improve", "update", "refactor", "optimize", "security", "tests", "custom"}
-ALLOWED_REPO_MODES = {"overview", "audit", "update"}
+ALLOWED_REPO_MODES = {"overview", "audit", "update", "improve", "transform", "fix", "generate"}
 
 
 class DebugRequest(BaseModel):
@@ -34,7 +34,7 @@ class DebugRequest(BaseModel):
 
 
 class RepoDebugRequest(BaseModel):
-    files: dict[str, str] = Field(..., min_length=1)
+    files: dict[str, str] = Field(default_factory=dict)
     mode: str = Field(default="overview")
     instruction: str | None = Field(default=None, max_length=3000)
     repo_name: str | None = Field(default=None, max_length=200)
@@ -57,7 +57,15 @@ def local_python_hint(code: str, filename: str):
         }]
 
 
+def _clean_rel_path(path: str) -> str:
+    rel = path.strip().lstrip("/").replace("\\", "/")
+    parts = [p for p in rel.split("/") if p and p not in {".", ".."}]
+    return "/".join(parts)
+
+
 def _build_repo_bundle(files: dict[str, str], max_total_chars: int = 48_000) -> tuple[str, list[str]]:
+    if not files:
+        return "REPOSITORY FILE MANIFEST:\n(empty project)", []
     priority_names = {"readme.md", "app.py", "main.py", "index.py", "package.json", "requirements.txt", "index.html"}
     ordered = sorted(
         files.items(),
@@ -107,7 +115,7 @@ async def debug(payload: DebugRequest):
     if not payload.code.strip():
         raise HTTPException(status_code=422, detail="Field 'code' must not be empty.")
     mode = payload.mode if payload.mode in ALLOWED_MODES else "analyze"
-    api_key = payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN")
+    api_key = (payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN") or "").strip()
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key and gemini_key:
@@ -159,6 +167,9 @@ async def debug(payload: DebugRequest):
 @router.post("/repo")
 async def debug_repo(payload: RepoDebugRequest):
     mode = payload.mode if payload.mode in ALLOWED_REPO_MODES else "overview"
+    if mode != "generate" and not payload.files:
+        raise HTTPException(status_code=422, detail="At least one file is required for this project mode.")
+
     api_key = (payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN") or "").strip()
 
     local_issues = []
@@ -179,54 +190,113 @@ async def debug_repo(payload: RepoDebugRequest):
         }
 
     bundle, included = _build_repo_bundle(payload.files)
-    repo_label = payload.repo_name or "Workspace Repository"
+    repo_label = payload.repo_name or "Workspace Project"
+    user_goal = (payload.instruction or "").strip()
 
     if mode == "overview":
         task_prompt = (
-            f"Analyze the entire repository '{repo_label}'. Return a valid JSON object with keys: "
+            f"Analyze the entire project '{repo_label}'. Return a valid JSON object with keys: "
             '"summary" (concise project overview), '
             '"architecture" (list of strings describing entry points, tech stack, and module interactions), '
-            '"recommendations" (list of high-value repo-wide improvements).'
+            '"recommendations" (list of high-value project-wide improvements).'
         )
     elif mode == "audit":
         task_prompt = (
-            f"Perform a cross-file bug, broken-import, configuration, and security audit across repository '{repo_label}'. "
+            f"Perform a cross-file bug, broken-import, configuration, and security audit across project '{repo_label}'. "
             "Return a valid JSON object with keys: "
             '"summary" (overall audit conclusion), '
             '"issues" (list of objects with "file", "severity", "line", "message"), '
             '"recommendations" (list of actionable fixes).'
         )
-    else:
-        user_goal = (payload.instruction or "Improve cross-file consistency, error handling, and code quality across the repository.").strip()
+    elif mode == "generate":
+        idea = user_goal or "Build a clean, full-stack starter web application with FastAPI backend, responsive UI, README, and tests."
         task_prompt = (
-            f"Apply a coordinated multi-file update to repository '{repo_label}' for this goal: {user_goal}\n"
-            "Only include files that genuinely need changes, and provide the COMPLETE updated content for each modified file. "
+            f"Generate a complete, market-ready project '{repo_label}' from this product idea: {idea}\n"
+            "Create a clean multi-file folder structure (including backend/app entry point, frontend UI/CSS/JS if applicable, requirements/config, and README.md). "
+            "Provide COMPLETE, runnable source code for every generated file (never placeholders or TODO stubs). "
             "Return a valid JSON object with keys: "
-            '"summary" (what was changed across the repo), '
+            '"summary" (concise description of the generated application), '
+            '"architecture" (list of key components and how they connect), '
+            '"updated_files" (object mapping relative file path -> complete file content string), '
+            '"notes" (list of setup/run instructions).'
+        )
+    elif mode == "transform":
+        extra = f" Specific focus: {user_goal}" if user_goal else ""
+        task_prompt = (
+            f"Perform a World-Class Transformation across the entire project '{repo_label}'.{extra}\n"
+            "Elevate UI/UX polish, responsive layout, architecture modularity, input validation, error handling, security headers, and developer ergonomics across all relevant project files while preserving core functionality. "
+            "You may update existing files and add missing essential project files (such as README.md, .env.example, or tests). "
+            "Provide the COMPLETE content for every modified or new file. "
+            "Return a valid JSON object with keys: "
+            '"summary" (executive summary of the transformation), '
+            '"updated_files" (object mapping exact relative file path -> complete file content string), '
+            '"notes" (list of highlights and verification steps).'
+        )
+    elif mode == "improve":
+        extra = f" Specific focus: {user_goal}" if user_goal else ""
+        task_prompt = (
+            f"Improve the overall quality, readability, consistency, and maintainability across project '{repo_label}'.{extra}\n"
+            "Refactor duplicate code, strengthen error handling, standardize API responses, and clean up structure across affected files. "
+            "Provide the COMPLETE updated content for each modified file. "
+            "Return a valid JSON object with keys: "
+            '"summary" (what was improved across the project), '
             '"updated_files" (object mapping exact relative file path -> complete updated file content string), '
+            '"notes" (list of follow-up notes).'
+        )
+    elif mode == "fix":
+        extra = f" Specific issue reported: {user_goal}" if user_goal else ""
+        task_prompt = (
+            f"Find and fix all cross-file bugs, broken imports, syntax errors, and runtime edge cases across project '{repo_label}'.{extra}\n"
+            "Provide the COMPLETE fixed content for each modified file. "
+            "Return a valid JSON object with keys: "
+            '"summary" (what bugs were fixed), '
+            '"issues" (list of fixed issues with "file", "severity", "line", "message"), '
+            '"updated_files" (object mapping exact relative file path -> complete fixed file content string).'
+        )
+    else:
+        goal = user_goal or "Improve cross-file consistency, error handling, and code quality across the project."
+        task_prompt = (
+            f"Apply a coordinated multi-file update to project '{repo_label}' for this goal: {goal}\n"
+            "Only include files that genuinely need changes (or new files required by the goal), and provide the COMPLETE content for each file. "
+            "Return a valid JSON object with keys: "
+            '"summary" (what was changed across the project), '
+            '"updated_files" (object mapping exact relative file path -> complete file content string), '
             '"notes" (list of follow-up verification notes).'
         )
 
     session = _session()
     try:
         model = resolve_model(session, api_key, configured=GROQ_MODEL or None)
+        req_body = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You are a principal software architect generating and upgrading multi-file repositories. Always respond with valid JSON only.",
+                },
+                {"role": "user", "content": f"{task_prompt}\n\n{bundle}"},
+            ],
+            "temperature": 0.2 if mode == "generate" else 0.15,
+            "max_tokens": 8192,
+        }
         res = session.post(
             GROQ_URL,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "You are a principal software architect analyzing and updating multi-file repositories. Always respond with valid JSON only.",
-                    },
-                    {"role": "user", "content": f"{task_prompt}\n\n{bundle}"},
-                ],
-                "temperature": 0.15,
-                "max_tokens": 4096,
-            },
-            timeout=60,
+            json=req_body,
+            timeout=90,
         )
+        if res.status_code == 404:
+            invalidate_model_cache()
+            discovered = resolve_model(session, api_key, configured=None, force_refresh=True)
+            if discovered and discovered != model:
+                req_body["model"] = discovered
+                res = session.post(
+                    GROQ_URL,
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    json=req_body,
+                    timeout=90,
+                )
+
         if not res.ok:
             return {
                 "provider": "groq",
@@ -241,11 +311,17 @@ async def debug_repo(payload: RepoDebugRequest):
         parsed = _parse_json_object(raw_content)
 
         raw_updates = parsed.get("updated_files") if isinstance(parsed.get("updated_files"), dict) else {}
-        valid_updates = {
-            path: str(code)
-            for path, code in raw_updates.items()
-            if path in payload.files and isinstance(code, str) and code.strip() and code.strip() != payload.files[path].strip()
-        }
+        allow_new_files = mode in {"generate", "transform", "update", "improve"}
+        valid_updates: dict[str, str] = {}
+        for raw_path, code in raw_updates.items():
+            clean_path = _clean_rel_path(str(raw_path))
+            if not clean_path or not isinstance(code, str) or not code.strip():
+                continue
+            if clean_path in payload.files:
+                if code.strip() != payload.files[clean_path].strip():
+                    valid_updates[clean_path] = code
+            elif allow_new_files:
+                valid_updates[clean_path] = code
 
         ai_issues = parsed.get("issues") if isinstance(parsed.get("issues"), list) else []
         merged_issues = local_issues + [i for i in ai_issues if isinstance(i, dict)]
@@ -255,7 +331,7 @@ async def debug_repo(payload: RepoDebugRequest):
             "mode": mode,
             "ai_available": True,
             "analyzed_files": included,
-            "summary": parsed.get("summary") or f"Completed repository {mode}.",
+            "summary": parsed.get("summary") or f"Completed project {mode}.",
             "architecture": parsed.get("architecture") if isinstance(parsed.get("architecture"), list) else [],
             "recommendations": parsed.get("recommendations") if isinstance(parsed.get("recommendations"), list) else [],
             "notes": parsed.get("notes") if isinstance(parsed.get("notes"), list) else [],
@@ -267,7 +343,7 @@ async def debug_repo(payload: RepoDebugRequest):
             "provider": "groq",
             "mode": mode,
             "ai_available": False,
-            "error": "AI repository request timed out or failed.",
+            "error": "AI project request timed out or failed.",
             "issues": local_issues,
             "updated_files": {},
         }
