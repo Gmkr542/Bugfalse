@@ -1785,3 +1785,20 @@ html, body { font-size: 13.5px; }
   align-items: flex-start;
   gap: 6px;
 }
+
+/* v22: Minimalized history batch header + rail-owned Undo & Inspect */
+.info-dest-minimal {
+  padding: 14px 18px;
+  gap: 6px;
+}
+.info-min-proj {
+  font: 600 13px var(--mono);
+  color: var(--text);
+}
+.info-min-center {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 4px 0 2px;
+}

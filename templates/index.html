@@ -491,17 +491,10 @@
                   <button type="button" id="histResetBaselineBtn" class="btn small" title="Restore file to original imported state">Reset to Baseline</button>
                 </div>
 
-                <!-- History Info Destination Page (opened by clicking a project batch) -->
-                <section id="histInfoDestinationPage" class="info-dest-page hidden" aria-label="History Batch Info">
-                  <div class="info-dest-head">
-                    <div>
-                      <span class="ctx-badge">HISTORY BATCH INFO</span>
-                      <strong id="histInfoTitle">Project Details</strong>
-                    </div>
-                    <button type="button" id="closeHistInfoPageBtn" class="close-win-btn" title="Close window" aria-label="Close window">✕</button>
-                  </div>
-                  <div id="histInfoMeta" class="info-dest-meta"></div>
-                  <div id="histInfoBatches" class="info-dest-batches"></div>
+                <!-- History Info Destination Page (minimal: project label + centered heading) -->
+                <section id="histInfoDestinationPage" class="info-dest-page info-dest-minimal hidden" aria-label="History Batch Info">
+                  <div id="histInfoTitle" class="info-min-proj">Project</div>
+                  <div id="histInfoCenterHeading" class="info-min-center">Style of x, size of x, etc changed</div>
                 </section>
 
 

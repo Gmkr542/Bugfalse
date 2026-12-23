@@ -1210,22 +1210,12 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     if (!panel) return;
     panel.classList.remove('hidden');
     if ($('histInfoTitle')) $('histInfoTitle').textContent = proj.lastRepo?.label || proj.name || 'Project';
-    const filesCnt = Object.keys(proj.files || {}).length;
-    const chCnt = (proj.changedAreas || []).length;
-    const notifCnt = (proj.notifications || []).length;
-    if ($('histInfoMeta')) {
-      $('histInfoMeta').innerHTML =
-        `<span class="ctx-badge">${filesCnt} files</span>` +
-        `<span class="ctx-badge opt">${chCnt} changed</span>` +
-        `<span class="ctx-badge">${notifCnt} updates</span>`;
-    }
-    const batches = (proj.changedAreas || []).slice(0, 8);
-    if ($('histInfoBatches')) {
-      $('histInfoBatches').innerHTML = batches.length
-        ? batches.map((b) =>
-            `<button type="button" class="hist-area-pill" data-hist-file="${esc(b.path)}">${classifyReasonBadge(b.reason || 'Edit')}<span>${esc(b.path)}</span></button>`
-          ).join('')
-        : '<span class="term-sub">No batch changes recorded for this project yet.</span>';
+    const areas = Array.isArray(proj.changedAreas) ? proj.changedAreas : [];
+    const reasons = [...new Set(areas.map((a) => a.reason).filter(Boolean))];
+    if ($('histInfoCenterHeading')) {
+      $('histInfoCenterHeading').textContent = reasons.length
+        ? `${reasons.join(', ')} changed`
+        : 'Style of x, size of x, etc changed';
     }
   }
 
@@ -2566,7 +2556,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         historyUiState.selectedFilePath = null;
         renderHistoryView();
         const store = readSavedProjects();
-        openHistoryBatchInfo(store[historyUiState.selectedProjectId]);
+        const proj = store[historyUiState.selectedProjectId];
+        openHistoryBatchInfo(proj);
+        if (proj) renderHistorySubNotifications(proj);
+        $('historySubNotificationsPanel')?.classList.remove('hidden');
       }
       const alertProjBtn = e.target.closest('[data-alert-proj]');
       if (alertProjBtn) {
@@ -2743,11 +2736,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       };
     }
     if ($('historySelectedProjTitleBtn')) {
-      $('historySelectedProjTitleBtn').onclick = () => {
-        const panel = $('historySubNotificationsPanel');
-        if (!panel) return;
-        panel.classList.toggle('hidden');
-      };
+      $('historySelectedProjTitleBtn').onclick = null;
     }
     if ($('closeHistSubNotifyBtn')) {
       $('closeHistSubNotifyBtn').onclick = () => {
