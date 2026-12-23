@@ -62,6 +62,29 @@
       </nav>
     </header>
 
+    <!-- Studio View Bar (Sub-Nav Mode Tabs below Top Nav) -->
+    <div id="studioTabsBar" class="studio-tabs-bar hidden" role="tablist" aria-label="Studio Workspace Views">
+      <div class="studio-tabs-left">
+        <button type="button" class="studio-tab active" data-studio-view="architecture" role="tab" aria-selected="true">
+          <span>Overview &amp; Architecture</span>
+        </button>
+        <button type="button" class="studio-tab" data-studio-view="webview" role="tab" aria-selected="false">
+          <span>Web View</span>
+        </button>
+        <button type="button" class="studio-tab" data-studio-view="editor" role="tab" aria-selected="false">
+          <span>Code Editor</span>
+        </button>
+        <button type="button" class="studio-tab" data-studio-view="diff" role="tab" aria-selected="false">
+          <span>Diff Viewer</span>
+          <span id="diffCountBadge" class="tab-badge hidden">0</span>
+        </button>
+      </div>
+      <div class="studio-tabs-right">
+        <button type="button" id="studioQuickTransformBtn" class="btn small primary" title="Run World-Class Transformation">World-Class Transform</button>
+        <button type="button" id="studioQuickZipBtn" class="btn small" title="Download Project or Modified Files ZIP">Download ZIP</button>
+      </div>
+    </div>
+
     <!-- Dropdown: File -->
     <div id="fileMenu" class="menu-dropdown hidden" role="menu">
       <button type="button" data-cmd="new-file" role="menuitem">New File...</button>
@@ -158,14 +181,96 @@
       <section class="editor-column">
         <div id="tabsStrip" class="tabs-strip hidden"></div>
 
-        <div class="editor-split">
+        <!-- View 1: Overview & Architecture (Default first view after repo upload/import) -->
+        <div id="architectureView" class="studio-view-pane hidden">
+          <div class="arch-container">
+            <div class="arch-hero">
+              <div>
+                <div class="arch-kicker">PROJECT ARCHITECTURE &amp; STUDIO OVERVIEW</div>
+                <h2 id="archProjectTitle" class="arch-title">Workspace Project</h2>
+                <p id="archProjectSummary" class="arch-summary">Analyzing repository structure, entry points, and module dependencies...</p>
+              </div>
+              <div class="arch-hero-actions">
+                <button type="button" class="btn primary" data-studio-view="webview">Open Web View</button>
+                <button type="button" class="btn" data-studio-view="editor">Open Code Editor</button>
+                <button type="button" class="btn" data-studio-view="diff">Inspect Diffs</button>
+              </div>
+            </div>
+
+            <div id="archMetricsGrid" class="arch-metrics-grid"></div>
+
+            <div class="arch-two-col">
+              <div class="arch-card">
+                <div class="arch-card-head">
+                  <strong>Entry Points &amp; Key Modules</strong>
+                  <button type="button" id="refreshArchBtn" class="btn small">Refresh AI Overview</button>
+                </div>
+                <div id="archEntryList" class="arch-list"></div>
+              </div>
+
+              <div class="arch-card">
+                <div class="arch-card-head">
+                  <strong>Studio Quick Actions</strong>
+                </div>
+                <div class="arch-action-grid">
+                  <button type="button" class="arch-action-tile" data-repo-ai="fix">
+                    <strong>Auto-Fix All Project Bugs</strong>
+                    <span>Scan cross-file syntax, broken imports &amp; runtime edge cases</span>
+                  </button>
+                  <button type="button" class="arch-action-tile" data-repo-ai="transform">
+                    <strong>World-Class UI/UX Transformation</strong>
+                    <span>Upgrade design system, responsiveness, validation &amp; error handling</span>
+                  </button>
+                  <button type="button" class="arch-action-tile" data-cmd="run-autopilot">
+                    <strong>Full Hands-Free Autopilot</strong>
+                    <span>Chain Bug Fixer → UI/UX Designer → Performance Optimizer</span>
+                  </button>
+                  <button type="button" class="arch-action-tile" data-cmd="download-zip">
+                    <strong>Download Project / Updates ZIP</strong>
+                    <span>Export complete repository or only AI-modified files</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="arch-card">
+              <div class="arch-card-head">
+                <strong>Repository Structure Map</strong>
+                <span id="archFolderStats" class="term-sub"></span>
+              </div>
+              <div id="archTreeMap" class="arch-tree-map"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- View 2: Full-Canvas Web View -->
+        <div id="webViewPane" class="studio-view-pane webview-stage hidden">
+          <div class="webview-toolbar">
+            <div class="webview-left">
+              <strong>Live Web Preview</strong>
+              <span id="webViewEntryLabel" class="term-sub">index.html</span>
+            </div>
+            <div class="webview-viewports">
+              <button type="button" class="vp-btn active" data-viewport="100%">Desktop</button>
+              <button type="button" class="vp-btn" data-viewport="768px">Tablet</button>
+              <button type="button" class="vp-btn" data-viewport="390px">Mobile</button>
+              <button type="button" id="refreshWebViewBtn" class="btn small">↻ Reload</button>
+            </div>
+          </div>
+          <div id="webViewFrameWrap" class="webview-frame-wrap">
+            <iframe id="fullWebPreviewFrame" title="Full Web View" sandbox="allow-scripts"></iframe>
+          </div>
+        </div>
+
+        <!-- View 3: Code Editor + Optional Split Preview -->
+        <div id="editorSplitView" class="editor-split">
           <div class="monaco-wrap">
             <div id="monaco" class="monaco"></div>
 
             <!-- Initial Workspace Prompt -->
             <div id="emptyOverlay" class="empty-overlay">
               <h2>BugFalse AI Project Workspace</h2>
-              <p>Create a new project from an idea, import a GitHub repository, and apply one-click World-Class Transformations.</p>
+              <p>Create a new project from an idea, import a GitHub repository, and inspect Architecture, Web View, Code Editor, and Diffs.</p>
               <div class="start-actions">
                 <button id="startNewProjectBtn" class="btn primary" type="button">Create Project with AI</button>
                 <button id="startGithubBtn" class="btn" type="button">Import GitHub Repo (Auto-Fix)</button>
@@ -181,6 +286,32 @@
               <button id="refreshPreviewBtn" type="button">↻</button>
             </div>
             <iframe id="previewFrame" title="Live Web Preview" sandbox="allow-scripts"></iframe>
+          </div>
+        </div>
+
+        <!-- View 4: Side-by-Side Diff Viewer (Spaces-style Changes Inspector) -->
+        <div id="diffViewPane" class="studio-view-pane diff-stage hidden">
+          <div class="diff-toolbar">
+            <div class="diff-left">
+              <strong>Difference Viewer</strong>
+              <select id="diffFileSelect" class="studio-role-select" aria-label="Select modified file"></select>
+              <span id="diffStatsBadge" class="term-sub"></span>
+            </div>
+            <div class="diff-actions">
+              <button type="button" id="acceptFileDiffBtn" class="btn small primary">Accept File Change</button>
+              <button type="button" id="revertFileDiffBtn" class="btn small">Revert File</button>
+              <button type="button" id="diffDownloadZipBtn" class="btn small">Download Modified ZIP</button>
+            </div>
+          </div>
+          <div id="diffBodyWrap" class="diff-body-wrap">
+            <div class="diff-col">
+              <div class="diff-col-head">ORIGINAL (BEFORE)</div>
+              <pre id="diffOriginalPre" class="diff-code-pre"></pre>
+            </div>
+            <div class="diff-col">
+              <div class="diff-col-head">MODIFIED (TRANSFORMED)</div>
+              <pre id="diffModifiedPre" class="diff-code-pre"></pre>
+            </div>
           </div>
         </div>
 

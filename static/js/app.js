@@ -60,6 +60,8 @@ print(calculate_total([]))
     livePreview: localStorage.getItem('bf-livepreview') !== '0',
     minimap: localStorage.getItem('bf-minimap') !== '0',
     studioRole: localStorage.getItem('bf-studiorole') || 'autopilot',
+    studioView: 'architecture',
+    archOverviewData: null,
     pendingSuggestion: null,
     lastAutoCheckedHash: new Map(),
     liveAutoFixTimer: null,
@@ -156,7 +158,7 @@ print(calculate_total([]))
     if (entries.length) {
       const nextActive = proj.active && state.files.has(proj.active) ? proj.active : entries[0][0];
       activateFile(nextActive);
-      $('fileDrawer').classList.remove('hidden');
+      setStudioView('architecture');
     } else {
       state.active = null;
       if (state.editor) {
@@ -179,11 +181,12 @@ print(calculate_total([]))
     $('undoAiBtn').classList.add('hidden');
     state.files.clear();
 
+    state.archOverviewData = null;
     if (initialFiles && Object.keys(initialFiles).length) {
       const entries = Object.entries(initialFiles);
       entries.forEach(([path, content]) => openFile(path, content, false));
       activateFile(entries[0][0]);
-      $('fileDrawer').classList.remove('hidden');
+      setStudioView('architecture');
     } else {
       state.active = null;
       if (state.editor) {
@@ -193,7 +196,9 @@ print(calculate_total([]))
       }
       renderTabsAndFiles();
       updateLayoutState();
+      setStudioView('editor');
     }
+    updateDiffBadgeCount();
     persistCurrentProject();
   }
 
@@ -386,6 +391,209 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     await runRepoAction('transform', customGoal || 'Elevate UI/UX polish, responsive design, modularity, and error handling.');
     await runRepoAction('improve', 'Optimize runtime performance, remove dead code, and strengthen structure.');
     openDownloadZipModal();
+  }
+
+  // ── Multi-Tab Studio Workspace Views (Architecture / Web View / Code Editor / Diff Viewer) ──
+  function setStudioView(viewName) {
+    const allowed = new Set(['architecture', 'webview', 'editor', 'diff']);
+    const next = allowed.has(viewName) ? viewName : 'architecture';
+    state.studioView = next;
+
+    const hasProject = state.files.size > 0;
+    $('studioTabsBar')?.classList.toggle('hidden', !hasProject);
+
+    document.querySelectorAll('.studio-tab[data-studio-view]').forEach((btn) => {
+      const isMatch = btn.dataset.studioView === next;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+
+    if (!hasProject) {
+      $('architectureView')?.classList.add('hidden');
+      $('webViewPane')?.classList.add('hidden');
+      $('diffViewPane')?.classList.add('hidden');
+      $('editorSplitView')?.classList.remove('hidden');
+      $('fileDrawer')?.classList.add('hidden');
+      return;
+    }
+
+    $('architectureView')?.classList.toggle('hidden', next !== 'architecture');
+    $('webViewPane')?.classList.toggle('hidden', next !== 'webview');
+    $('editorSplitView')?.classList.toggle('hidden', next !== 'editor');
+    $('diffViewPane')?.classList.toggle('hidden', next !== 'diff');
+
+    // Show file drawer only in Code Editor view
+    $('fileDrawer')?.classList.toggle('hidden', next !== 'editor');
+
+    if (next === 'architecture') {
+      renderArchitectureView();
+    } else if (next === 'webview') {
+      renderFullWebView();
+    } else if (next === 'diff') {
+      renderDiffViewer();
+    } else if (next === 'editor') {
+      requestAnimationFrame(() => state.editor?.layout());
+    }
+  }
+
+  function updateDiffBadgeCount() {
+    const modified = [...state.files.values()].filter((f) => f.dirty);
+    const badge = $('diffCountBadge');
+    if (!badge) return;
+    badge.textContent = String(modified.length);
+    badge.classList.toggle('hidden', modified.length === 0);
+  }
+
+  function renderArchitectureView() {
+    if (!state.files.size) return;
+    const allFiles = [...state.files.values()];
+    const modifiedFiles = allFiles.filter((f) => f.dirty);
+    const folders = new Set(allFiles.map((f) => folderOf(f.name)));
+    const langs = new Map();
+    allFiles.forEach((f) => langs.set(f.language, (langs.get(f.language) || 0) + 1));
+    const topLangs = [...langs.entries()]
+      .filter(([l]) => l !== 'plaintext')
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([l]) => l.toUpperCase())
+      .join(' · ') || 'TEXT';
+
+    $('archProjectTitle').textContent = state.lastRepo?.label || state.projectName || 'Workspace Project';
+    if (state.archOverviewData?.summary) {
+      $('archProjectSummary').textContent = state.archOverviewData.summary;
+    } else {
+      $('archProjectSummary').textContent =
+        `Loaded ${allFiles.length} file(s) across ${folders.size} folder(s). Use the tabs above to switch between Architecture, Web View, Code Editor, and Diff Viewer.`;
+    }
+
+    $('archMetricsGrid').innerHTML = [
+      { label: 'Total Files', val: allFiles.length },
+      { label: 'Folders', val: folders.size },
+      { label: 'Modified Files', val: modifiedFiles.length },
+      { label: 'Primary Stack', val: topLangs },
+    ].map((m) =>
+      `<div class="arch-metric-card"><div class="m-label">${esc(m.label)}</div><div class="m-val">${esc(m.val)}</div></div>`
+    ).join('');
+
+    const entryNames = new Set(['index.html', 'app.py', 'main.py', 'index.js', 'server.js', 'package.json', 'requirements.txt', 'readme.md']);
+    const entryFiles = allFiles.filter((f) => entryNames.has(f.name.split('/').pop().toLowerCase()));
+    const archItems = state.archOverviewData?.architecture?.length
+      ? state.archOverviewData.architecture.map((line) => `<div class="arch-list-item"><span>• ${esc(line)}</span></div>`)
+      : entryFiles.map((f) =>
+          `<div class="arch-list-item">` +
+          `<span><strong>${esc(f.name)}</strong> <small style="color:var(--faint)">(${esc(f.language)})</small></span>` +
+          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Open</button>` +
+          `</div>`
+        );
+
+    $('archEntryList').innerHTML = archItems.length
+      ? archItems.join('')
+      : '<div class="arch-list-item"><span>No standard entry points detected. Click "Refresh AI Overview" for deep architecture mapping.</span></div>';
+
+    $('archFolderStats').textContent = `${allFiles.length} files • ${modifiedFiles.length} modified`;
+    $('archTreeMap').innerHTML = allFiles
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((f) =>
+        `<div class="arch-file-chip ${f.dirty ? 'modified' : ''}" data-open-in-editor="${esc(f.name)}" title="Click to open in Code Editor">` +
+        `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>` +
+        `<span>${f.dirty ? 'MOD' : esc(f.language)}</span>` +
+        `</div>`
+      ).join('');
+  }
+
+  function buildCombinedWebHtml() {
+    const htmlFiles = [...state.files.values()].filter((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
+    const entryHtml = htmlFiles.find((x) => x.name.toLowerCase() === 'index.html') || htmlFiles[0];
+    if (!entryHtml) {
+      return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>This project does not contain a root <code>index.html</code> file. Switch to <strong>Code Editor</strong> or <strong>Architecture</strong> to inspect backend/source files.</p></div>`;
+    }
+    let html = entryHtml.content;
+    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${x.content}</style>`).join('
+');
+    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${x.content.replace(/<\/script/gi, '<\/script')}</script>`).join('
+');
+    html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : `${css}${html}`;
+    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${js}</body>`) : `${html}${js}`;
+    return html;
+  }
+
+  function renderFullWebView() {
+    const frame = $('fullWebPreviewFrame');
+    if (!frame) return;
+    const htmlFiles = [...state.files.values()].filter((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
+    const entryHtml = htmlFiles.find((x) => x.name.toLowerCase() === 'index.html') || htmlFiles[0];
+    if ($('webViewEntryLabel')) {
+      $('webViewEntryLabel').textContent = entryHtml ? entryHtml.name : 'No index.html';
+    }
+    frame.srcdoc = buildCombinedWebHtml();
+  }
+
+  function computeLineDiff(origText, modText) {
+    const a = String(origText ?? '').split('
+');
+    const b = String(modText ?? '').split('
+');
+    const maxLen = Math.max(a.length, b.length);
+    const origRows = [];
+    const modRows = [];
+    let added = 0;
+    let removed = 0;
+
+    for (let i = 0; i < maxLen; i++) {
+      const lA = a[i];
+      const lB = b[i];
+      if (lA === lB) {
+        origRows.push(`<div class="diff-line"><span class="ln">${i + 1}</span><span>${esc(lA ?? '')}</span></div>`);
+        modRows.push(`<div class="diff-line"><span class="ln">${i + 1}</span><span>${esc(lB ?? '')}</span></div>`);
+      } else {
+        if (lA !== undefined) {
+          removed += 1;
+          origRows.push(`<div class="diff-line del"><span class="ln">${i + 1}</span><span>- ${esc(lA)}</span></div>`);
+        } else {
+          origRows.push(`<div class="diff-line"><span class="ln"></span><span></span></div>`);
+        }
+        if (lB !== undefined) {
+          added += 1;
+          modRows.push(`<div class="diff-line add"><span class="ln">${i + 1}</span><span>+ ${esc(lB)}</span></div>`);
+        } else {
+          modRows.push(`<div class="diff-line"><span class="ln"></span><span></span></div>`);
+        }
+      }
+    }
+    return { origHtml: origRows.join(''), modHtml: modRows.join(''), added, removed };
+  }
+
+  function renderDiffViewer(preferredPath = null) {
+    const select = $('diffFileSelect');
+    const origPre = $('diffOriginalPre');
+    const modPre = $('diffModifiedPre');
+    const statsEl = $('diffStatsBadge');
+    if (!select || !origPre || !modPre) return;
+
+    const modifiedFiles = [...state.files.values()].filter((f) => f.dirty);
+    if (!modifiedFiles.length) {
+      select.innerHTML = '<option value="">No modified files yet</option>';
+      origPre.innerHTML = '<div class="diff-line"><span class="ln">-</span><span>No changes to compare yet. Run World-Class Transform or Auto-Fix to generate diffs.</span></div>';
+      modPre.innerHTML = '';
+      if (statsEl) statsEl.textContent = '0 changes';
+      return;
+    }
+
+    const currentPick = preferredPath && modifiedFiles.some((f) => f.name === preferredPath)
+      ? preferredPath
+      : (modifiedFiles.some((f) => f.name === select.value) ? select.value : modifiedFiles[0].name);
+
+    select.innerHTML = modifiedFiles
+      .map((f) => `<option value="${esc(f.name)}" ${f.name === currentPick ? 'selected' : ''}>${esc(f.name)}</option>`)
+      .join('');
+
+    const target = state.files.get(currentPick) || modifiedFiles[0];
+    const diff = computeLineDiff(target.original, target.content);
+    origPre.innerHTML = diff.origHtml;
+    modPre.innerHTML = diff.modHtml;
+    if (statsEl) {
+      statsEl.textContent = `+${diff.added} / -${diff.removed} lines`;
+    }
   }
 
   function openDownloadZipModal() {
@@ -651,6 +859,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     $('activeFolderLabel').textContent = cur ? folderOf(cur.name) : '/';
     $('activeFileLabel').textContent = cur ? `${cur.name.split('/').pop()}${cur.dirty ? ' •' : ''}` : 'No file';
     $('emptyOverlay').classList.toggle('hidden', !!cur);
+    updateDiffBadgeCount();
   }
 
   function openFolderNavDropdown(anchorBtn) {
@@ -975,6 +1184,10 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       }
 
       logTerminal(`Project Summary (${repoLabel}):\n${data.summary || 'Completed.'}`, 'ai');
+      if (mode === 'overview') {
+        state.archOverviewData = data;
+        if (state.studioView === 'architecture') renderArchitectureView();
+      }
 
       if (data.architecture?.length) {
         logTerminal('Architecture & Entry Points:\n' + data.architecture.map((x) => `  • ${x}`).join('\n'), 'sys');
@@ -1024,11 +1237,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         if (!state.active || !state.files.has(state.active)) {
           activateFile(updates[0][0]);
         }
-        $('fileDrawer').classList.remove('hidden');
         renderTabsAndFiles();
         refreshPreview();
+        if (state.studioView === 'webview') renderFullWebView();
+        if (state.studioView === 'architecture') renderArchitectureView();
         persistCurrentProject();
         $('undoAiBtn').classList.remove('hidden');
+        setStudioView('diff');
         logTerminal(
           `Updated ${updates.length} project file(s):\n` +
             updates.map(([p]) => `  ✔ ${p}`).join('\n') +
@@ -1439,10 +1654,32 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       }
 
       const pickFile = e.target.closest('[data-pick-file]');
-      if (pickFile) activateFile(pickFile.dataset.pickFile);
+      if (pickFile) {
+        activateFile(pickFile.dataset.pickFile);
+        setStudioView('editor');
+      }
 
       const fileItem = e.target.closest('[data-file-item]');
       if (fileItem) activateFile(fileItem.dataset.fileItem);
+
+      const studioViewBtn = e.target.closest('[data-studio-view]');
+      if (studioViewBtn) {
+        setStudioView(studioViewBtn.dataset.studioView);
+      }
+
+      const openInEditor = e.target.closest('[data-open-in-editor]');
+      if (openInEditor) {
+        activateFile(openInEditor.dataset.openInEditor);
+        setStudioView('editor');
+      }
+
+      const vpBtn = e.target.closest('[data-viewport]');
+      if (vpBtn) {
+        document.querySelectorAll('.vp-btn').forEach((b) => b.classList.remove('active'));
+        vpBtn.classList.add('active');
+        const frame = $('fullWebPreviewFrame');
+        if (frame) frame.style.width = vpBtn.dataset.viewport;
+      }
 
       const closeModal = e.target.closest('[data-close]');
       if (closeModal) $(closeModal.dataset.close)?.classList.add('hidden');
@@ -1508,6 +1745,41 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerNewBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
     $('drawerZipBtn').onclick = () => openDownloadZipModal();
+    if ($('studioQuickTransformBtn')) $('studioQuickTransformBtn').onclick = () => runRepoAction('transform');
+    if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal();
+    if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
+    if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
+    if ($('diffFileSelect')) $('diffFileSelect').onchange = (e) => renderDiffViewer(e.target.value);
+    if ($('diffDownloadZipBtn')) $('diffDownloadZipBtn').onclick = () => openDownloadZipModal();
+    if ($('acceptFileDiffBtn')) {
+      $('acceptFileDiffBtn').onclick = () => {
+        const path = $('diffFileSelect')?.value;
+        const f = path ? state.files.get(path) : null;
+        if (!f) return;
+        f.original = f.content;
+        f.dirty = false;
+        renderTabsAndFiles();
+        renderDiffViewer();
+        persistCurrentProject();
+      };
+    }
+    if ($('revertFileDiffBtn')) {
+      $('revertFileDiffBtn').onclick = () => {
+        const path = $('diffFileSelect')?.value;
+        const f = path ? state.files.get(path) : null;
+        if (!f) return;
+        f.content = f.original;
+        f.dirty = false;
+        if (state.active === path && state.editor) {
+          state.suppressChange = true;
+          state.editor.setValue(f.content);
+          state.suppressChange = false;
+        }
+        renderTabsAndFiles();
+        renderDiffViewer();
+        persistCurrentProject();
+      };
+    }
     if ($('downloadUpdatedZipBtn')) {
       $('downloadUpdatedZipBtn').onclick = async () => {
         $('downloadZipModal').classList.add('hidden');
@@ -1593,6 +1865,9 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           }
         });
         renderTabsAndFiles();
+        if (state.studioView === 'diff') renderDiffViewer();
+        if (state.studioView === 'architecture') renderArchitectureView();
+        if (state.studioView === 'webview') renderFullWebView();
         persistCurrentProject();
         logTerminal('Reverted last whole-project AI update.', 'sys');
         state.previousRepoSnapshot = null;
@@ -1784,11 +2059,14 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         r.onload = () => {
           openFile(file.webkitRelativePath || file.name, r.result || '');
           loaded += 1;
-          if (loaded === items.length && state.handsFree) {
-            clearTimeout(state.localBatchTimer);
-            state.localBatchTimer = setTimeout(() => {
-              triggerHandsFreeRepoOnboarding(`${items.length} imported file(s)`);
-            }, 400);
+          if (loaded === items.length) {
+            setStudioView('architecture');
+            if (state.handsFree) {
+              clearTimeout(state.localBatchTimer);
+              state.localBatchTimer = setTimeout(() => {
+                triggerHandsFreeRepoOnboarding(`${items.length} imported file(s)`);
+              }, 400);
+            }
           }
         };
         r.readAsText(file);

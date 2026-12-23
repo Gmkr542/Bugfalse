@@ -462,3 +462,333 @@ button { border: 0; background: transparent; cursor: pointer; }
   color: var(--accent);
   border: 1px solid rgba(138, 180, 255, 0.3);
 }
+
+
+/* ── Sub-Nav Studio View Bar (Architecture / Web View / Code Editor / Diff Viewer) ── */
+.studio-tabs-bar {
+  height: 34px;
+  flex: none;
+  padding: 0 12px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+.studio-tabs-left, .studio-tabs-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.studio-tab {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.studio-tab:hover {
+  background: var(--surface3);
+  color: var(--text);
+}
+.studio-tab.active {
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+.tab-badge {
+  font: 10px var(--mono);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(85, 209, 135, 0.18);
+  color: var(--good);
+  font-weight: 700;
+}
+
+/* ── Studio View Panes ── */
+.studio-view-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+/* Architecture View */
+.arch-container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 22px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.arch-hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.arch-kicker {
+  font: 700 10px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.arch-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+.arch-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  max-width: 680px;
+}
+.arch-hero-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.arch-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.arch-metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px 14px;
+}
+.arch-metric-card .m-label {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.arch-metric-card .m-val {
+  font: 700 16px var(--mono);
+  color: var(--text);
+}
+.arch-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 820px) {
+  .arch-two-col { grid-template-columns: 1fr; }
+}
+.arch-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.arch-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.arch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.arch-list-item {
+  padding: 7px 10px;
+  border-radius: 5px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.arch-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.arch-action-tile {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.arch-action-tile:hover {
+  border-color: var(--accent);
+  background: var(--surface3);
+}
+.arch-action-tile strong {
+  font-size: 11.5px;
+  color: var(--text);
+}
+.arch-action-tile span {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.arch-tree-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  font: 11px var(--mono);
+}
+.arch-file-chip {
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--muted);
+}
+.arch-file-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.arch-file-chip.modified {
+  border-color: rgba(85, 209, 135, 0.45);
+  color: var(--good);
+}
+
+/* Full-Canvas Web View */
+.webview-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.webview-toolbar, .diff-toolbar {
+  height: 34px;
+  flex: none;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.webview-left, .webview-viewports, .diff-left, .diff-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-btn {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+}
+.vp-btn.active, .vp-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.webview-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  background: #14181f;
+  padding: 0;
+}
+.webview-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  transition: width 0.2s ease;
+}
+
+/* Side-by-Side Diff Viewer (Spaces-style) */
+.diff-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.diff-body-wrap {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+}
+.diff-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+.diff-col:last-child {
+  border-right: 0;
+}
+.diff-col-head {
+  height: 26px;
+  flex: none;
+  padding: 0 12px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  font: 700 10px var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.diff-code-pre {
+  flex: 1;
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  font: 11.5px/1.55 var(--mono);
+  background: var(--bg);
+  color: var(--text);
+}
+.diff-line {
+  display: flex;
+  padding: 0 12px;
+  white-space: pre;
+}
+.diff-line .ln {
+  width: 38px;
+  flex: none;
+  color: var(--faint);
+  user-select: none;
+}
+.diff-line.del {
+  background: rgba(255, 107, 107, 0.14);
+  color: #ffb3b3;
+}
+.diff-line.add {
+  background: rgba(85, 209, 135, 0.14);
+  color: #b4f5cc;
+}
