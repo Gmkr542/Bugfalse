@@ -147,6 +147,7 @@ print(calculate_total([]))
             });
           }
         });
+        const prevProj = store[state.projectId] || {};
         store[state.projectId] = {
           id: state.projectId,
           name: state.projectName,
@@ -155,6 +156,7 @@ print(calculate_total([]))
           files: filesObj,
           originals: originalsObj,
           changedAreas,
+          notifications: Array.isArray(prevProj.notifications) ? prevProj.notifications : [],
           updatedAt: new Date().toISOString(),
         };
         localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
@@ -811,6 +813,61 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }
   }
 
+  function recordProjectNotifications(entries, kind = 'update') {
+    if (!entries || !entries.length) return;
+    try {
+      const store = readSavedProjects();
+      const proj = store[state.projectId];
+      if (!proj) return;
+      const existing = Array.isArray(proj.notifications) ? proj.notifications : [];
+      const nowIso = new Date().toISOString();
+      const added = entries.map((e, idx) => ({
+        id: `notif_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        path: e.path,
+        reason: e.reason || kind,
+        detail: e.detail || `${e.reason || kind} applied to ${e.path}`,
+        timestamp: nowIso,
+      }));
+      proj.notifications = [...added, ...existing].slice(0, 120);
+      proj.updatedAt = nowIso;
+      store[state.projectId] = proj;
+      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+      if (state.studioView === 'history' && historyUiState.selectedProjectId === state.projectId) {
+        renderHistorySubNotifications(proj);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function renderHistorySubNotifications(proj) {
+    const badge = $('histNotifyCountBadge');
+    const listEl = $('histSubNotifyList');
+    const titleEl = $('histSubNotifyTitle');
+    const notifs = Array.isArray(proj?.notifications) ? proj.notifications : [];
+    if (badge) {
+      badge.textContent = String(notifs.length);
+      badge.classList.toggle('hidden', notifs.length === 0);
+    }
+    if (titleEl) {
+      titleEl.textContent = `${proj?.lastRepo?.label || proj?.name || 'Project'} — Update Notifications (${notifs.length})`;
+    }
+    if (!listEl) return;
+    if (!notifs.length) {
+      listEl.innerHTML = '<div class="t-entry sys">No individual update notifications recorded yet.</div>';
+      return;
+    }
+    listEl.innerHTML = notifs.map((n) => {
+      const timeStr = n.timestamp ? new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      return `<div class="hist-subnotify-item">` +
+        `<div><strong>${esc(n.path)}</strong> — <span>${esc(n.detail || n.reason)}</span></div>` +
+        `<div style="display:flex;align-items:center;gap:8px">` +
+        `<span class="meta">${esc(timeStr)}</span>` +
+        `<button type="button" class="btn small" data-hist-notify-file="${esc(n.path)}">Inspect</button>` +
+        `</div></div>`;
+    }).join('');
+  }
+
   function renderHistoryView() {
     persistCurrentProject(true);
     const projects = getDeduplicatedProjects();
@@ -840,6 +897,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('historySelectedProjTitle')) {
       $('historySelectedProjTitle').textContent = selectedProj.lastRepo?.label || selectedProj.name;
     }
+    renderHistorySubNotifications(selectedProj);
 
     const filesObj = selectedProj.files || {};
     const originalsObj = selectedProj.originals || {};
@@ -852,20 +910,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       $('historyChangesBar').classList.toggle('hidden', changedAreas.length === 0);
     }
 
+    const selEl = $('historyChangedSelect');
     if (changedAreas.length) {
       if (!historyUiState.selectedFilePath || !changedAreas.some((c) => c.path === historyUiState.selectedFilePath)) {
         historyUiState.selectedFilePath = changedAreas[0].path;
       }
-      $('historyChangedAreasList').innerHTML = changedAreas.map((item) => {
-        const isSel = item.path === historyUiState.selectedFilePath;
-        return `<button type="button" class="hist-area-pill ${isSel ? 'active' : ''}" data-hist-file="${esc(item.path)}">` +
-          `<span>${esc(item.path)}</span>` +
-          `<small style="opacity:0.75">[${esc(item.reason || 'Updated')}]</small>` +
-          `</button>`;
-      }).join('');
+      if (selEl) {
+        selEl.innerHTML = changedAreas.map((item) =>
+          `<option value="${esc(item.path)}" ${item.path === historyUiState.selectedFilePath ? 'selected' : ''}>` +
+          `${esc(item.path)} (${esc(item.reason || 'Updated')})` +
+          `</option>`
+        ).join('');
+      }
     } else {
       historyUiState.selectedFilePath = allPaths[0] || null;
-      $('historyChangedAreasList').innerHTML = '';
+      if (selEl) {
+        selEl.innerHTML = allPaths.map((p) =>
+          `<option value="${esc(p)}" ${p === historyUiState.selectedFilePath ? 'selected' : ''}>${esc(p)}</option>`
+        ).join('');
+      }
     }
 
     setHistorySection(historyUiState.section);
@@ -879,7 +942,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if (targetPath && Object.prototype.hasOwnProperty.call(filesObj, targetPath)) {
       const curCode = filesObj[targetPath] ?? '';
       const origCode = Object.prototype.hasOwnProperty.call(originalsObj, targetPath) ? originalsObj[targetPath] : curCode;
-      if ($('histEditorFileLabel')) $('histEditorFileLabel').textContent = `CODE EDITOR — ${targetPath}`;
+      if ($('histEditorFileLabel')) $('histEditorFileLabel').textContent = `SOURCE — ${targetPath}`;
       if ($('histDiffHeaderLabel')) $('histDiffHeaderLabel').textContent = `DIFF VIEWER — ${targetPath}`;
       if ($('histCodeTextarea')) $('histCodeTextarea').value = curCode;
 
@@ -1559,6 +1622,14 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         if (state.studioView === 'webview') renderFullWebView();
         if (state.studioView === 'architecture') renderArchitectureView();
         if (state.studioView === 'history') renderHistoryView();
+        recordProjectNotifications(
+          updates.map(([path]) => ({
+            path,
+            reason: reasonLabel,
+            detail: `${reasonLabel} on ${path}`,
+          })),
+          mode
+        );
         persistCurrentProject(true);
         $('undoAiBtn').classList.remove('hidden');
         if (!opts.stayOnCurrentView && state.studioView !== 'architecture') {
@@ -1994,6 +2065,14 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       }
 
+      const histNotifFile = e.target.closest('[data-hist-notify-file]')?.dataset.histNotifyFile;
+      if (histNotifFile) {
+        historyUiState.selectedFilePath = histNotifFile;
+        setHistorySection('history');
+        setHistorySubView('split');
+        renderHistoryView();
+      }
+
       const histProjBtn = e.target.closest('[data-hist-proj]');
       if (histProjBtn) {
         historyUiState.selectedProjectId = histProjBtn.dataset.histProj;
@@ -2115,6 +2194,24 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
     if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
+    if ($('historyChangedSelect')) {
+      $('historyChangedSelect').onchange = (e) => {
+        historyUiState.selectedFilePath = e.target.value || null;
+        renderHistoryView();
+      };
+    }
+    if ($('historySelectedProjTitleBtn')) {
+      $('historySelectedProjTitleBtn').onclick = () => {
+        const panel = $('historySubNotificationsPanel');
+        if (!panel) return;
+        panel.classList.toggle('hidden');
+      };
+    }
+    if ($('closeHistSubNotifyBtn')) {
+      $('closeHistSubNotifyBtn').onclick = () => {
+        $('historySubNotificationsPanel')?.classList.add('hidden');
+      };
+    }
     if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('alertApproveBtn')) {
       $('alertApproveBtn').onclick = async () => {

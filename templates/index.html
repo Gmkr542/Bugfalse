@@ -337,14 +337,17 @@
 
             <!-- Right Main Area -->
             <div class="history-main-col">
-              <!-- History Section: Web View & Diff Viewer (PREVIOUS & UPDATED, no extra code editor) -->
+              <!-- History Section: Web View & Code Editor (PREVIOUS & UPDATED, no extra code editor) -->
               <div id="historySectionPane" class="history-section-pane">
                 <div class="history-topbar">
                   <div class="history-topbar-left">
-                    <strong id="historySelectedProjTitle">Project</strong>
+                    <button type="button" id="historySelectedProjTitleBtn" class="hist-proj-title-btn" title="Click to open project update notifications">
+                      <strong id="historySelectedProjTitle">Project</strong>
+                      <span id="histNotifyCountBadge" class="tab-badge hidden">0</span>
+                    </button>
                     <div class="diff-mode-pills" role="group" aria-label="History View Tabs">
                       <button type="button" id="histSubWebBtn" class="vp-btn" data-hist-subview="webview">Web View</button>
-                      <button type="button" id="histSubSplitBtn" class="vp-btn active" data-hist-subview="split">Diff Viewer</button>
+                      <button type="button" id="histSubSplitBtn" class="vp-btn active" data-hist-subview="split">Code Editor</button>
                     </div>
                   </div>
                   <div class="history-topbar-right">
@@ -354,8 +357,17 @@
                 </div>
 
                 <div id="historyChangesBar" class="history-changes-bar">
-                  <span class="history-changes-label">Changed:</span>
-                  <div id="historyChangedAreasList" class="history-changed-pills"></div>
+                  <label for="historyChangedSelect" class="history-changes-label">Changed:</label>
+                  <select id="historyChangedSelect" class="studio-role-select" aria-label="Select changed file"></select>
+                </div>
+
+                <!-- Sub-Notifications Panel (opens only when clicking the project name) -->
+                <div id="historySubNotificationsPanel" class="hist-subnotify-panel hidden">
+                  <div class="hist-subnotify-head">
+                    <strong id="histSubNotifyTitle">Project Update Notifications</strong>
+                    <button type="button" id="closeHistSubNotifyBtn" class="btn small">Close</button>
+                  </div>
+                  <div id="histSubNotifyList" class="hist-subnotify-list"></div>
                 </div>
 
                 <!-- History Web View -->
@@ -405,7 +417,7 @@
                     <strong id="alertsProjHeading">Alerts</strong>
                     <div class="diff-mode-pills" role="group" aria-label="Alerts View Tabs">
                       <button type="button" id="alertSubWebBtn" class="vp-btn" data-alert-subview="webview">Web View</button>
-                      <button type="button" id="alertSubSplitBtn" class="vp-btn active" data-alert-subview="split">Diff Viewer</button>
+                      <button type="button" id="alertSubSplitBtn" class="vp-btn active" data-alert-subview="split">Code Editor</button>
                     </div>
                     <span id="alertsTotalLabel" class="term-sub">0 pending</span>
                   </div>
