@@ -171,9 +171,13 @@ print(calculate_total([]))
     else state.saveTimer = setTimeout(doSave, 300);
   }
 
-  function loadSavedProject(projectId) {
+  async function loadSavedProject(projectId) {
     const store = readSavedProjects();
-    const proj = store[projectId];
+    let proj = store[projectId];
+    if (typeof hydrateProjectFirst === 'function') {
+      const hydrated = await hydrateProjectFirst(projectId, proj);
+      if (hydrated?.record) proj = hydrated.record;
+    }
     if (!proj) return;
     state.projectId = proj.id;
     state.projectName = proj.name || 'project';
@@ -672,6 +676,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   function renderFullWebView() {
+    if (state.studioView !== 'webview') return;
     const frame = $('fullWebPreviewFrame');
     if (!frame) return;
     const htmlFiles = [...state.files.values()].filter((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
@@ -879,10 +884,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       if (!proj) return;
       const path = targetPath || historyUiState.selectedFilePath || state.active;
       if (!path) return;
+      const liveFile = state.projectId === projId && state.files && state.files.has(path) ? state.files.get(path) : null;
+      if (liveFile && typeof revertFileToCheckpoint === 'function' && Array.isArray(liveFile.checkpoints) && liveFile.checkpoints.length) {
+        if (revertFileToCheckpoint(liveFile)) {
+          if (state.active === path && state.editor) {
+            state.suppressChange = true;
+            state.editor.setValue(liveFile.content);
+            state.suppressChange = false;
+          }
+          renderTabsAndFiles();
+          persistCurrentProject(true);
+          renderHistoryView();
+          logTerminal(`Reverted ${path} to previous checkpoint (${liveFile.checkpoints.length} saved).`, 'ok');
+          return;
+        }
+      }
       const prevContent =
         (proj.originals && Object.prototype.hasOwnProperty.call(proj.originals, path))
           ? proj.originals[path]
-          : (state.files && state.files.has(path) ? state.files.get(path).original : null);
+          : (liveFile ? liveFile.original : null);
       if (prevContent === null || prevContent === undefined) {
         logTerminal(`No baseline snapshot found for ${path}.`, 'sys');
         return;
@@ -1092,6 +1112,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           files,
           only_paths: onlyModified ? onlyPaths : null,
           wrap_in_root_folder: true,
+          include_manifest: Boolean(onlyModified),
         }),
       });
       if (!res.ok) {
@@ -1432,6 +1453,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if (!f || !state.editor) return;
     const val = state.editor.getValue();
     if (val !== f.content) {
+      if (typeof pushFileCheckpoint === 'function') pushFileCheckpoint(f, 'edit');
       f.content = val;
       f.dirty = val !== f.original;
       renderTabsAndFiles();
@@ -2469,6 +2491,16 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           msgEl.className = 'modal-msg err';
           return;
         }
+        if (typeof guardGithubPushTarget === 'function') {
+          const guardRes = guardGithubPushTarget(repoUrl, false);
+          if (!guardRes.allowed) {
+            msgEl.textContent = guardRes.reason;
+            msgEl.className = 'modal-msg err';
+            showTerminal();
+            logTerminal(guardRes.reason, 'err');
+            return;
+          }
+        }
         if ($('rememberTokenToggle')?.checked) localStorage.setItem('bf-gh-token', token);
         else localStorage.removeItem('bf-gh-token');
         syncEditor();
@@ -2657,7 +2689,15 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         document.querySelectorAll('.modal:not(.hidden), .menu-dropdown:not(.hidden)').forEach((el) => el.classList.add('hidden'));
       }
     });
-    } catch (err) { console.warn('[BugFalse init]', err); }
+      window.__BF_READY__ = true;
+    } catch (err) {
+      window.__BF_READY__ = false;
+      console.warn('[BugFalse init]', err);
+      const banner = document.createElement('div');
+      banner.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:9999;background:#7f1d1d;color:#fff;padding:10px 14px;border-radius:8px;font:12px/1.4 system-ui;box-shadow:0 6px 18px rgba(0,0,0,.35)';
+      banner.textContent = 'BugFalse UI init warning: ' + (err?.message || String(err));
+      document.body?.appendChild(banner);
+    }
   }
 
   if (document.readyState === 'loading') {

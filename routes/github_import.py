@@ -270,12 +270,16 @@ def import_github_repo(payload: GitHubImportRequest):
         raise HTTPException(status_code=502, detail="Unable to reach GitHub API.")
 
 
+PROTECTED_CORPUS_REPOS = {"arjun939201/telvel", "telvel"}
+
+
 class GitHubPushRequest(BaseModel):
     repo_url: str = Field(..., min_length=3, max_length=500)
     branch: str = Field(default="main", min_length=1, max_length=120)
     commit_message: str = Field(default="Update files from BugFalse", min_length=1, max_length=300)
     token: str = Field(..., min_length=6, max_length=400)
     files: dict[str, str] = Field(..., min_length=1)
+    allow_protected_push: bool = False
 
 
 def _clean_repo_path(path: str) -> str:
@@ -290,6 +294,13 @@ def push_github_files(payload: GitHubPushRequest):
         owner, repo, url_branch, _ = parse_github_url(payload.repo_url)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+    slug = f"{owner}/{repo}".lower()
+    if not payload.allow_protected_push and (slug in PROTECTED_CORPUS_REPOS or repo.lower() in PROTECTED_CORPUS_REPOS):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Blocked push to protected corpus repository '{owner}/{repo}'. Pass allow_protected_push=true to override.",
+        )
 
     branch = (payload.branch or url_branch or "main").strip()
     token = payload.token.strip()

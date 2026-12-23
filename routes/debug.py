@@ -370,6 +370,17 @@ async def debug(payload: DebugRequest):
     mode = payload.mode if payload.mode in ALLOWED_MODES else "analyze"
     api_key = (payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN") or "").strip()
     gemini_key = (payload.geminiKey or os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY or "").strip()
+    gate_findings = pre_llm_deterministic_gate({payload.filename: payload.code})
+    secret_hits = [g for g in gate_findings if g.get("kind") == "potential-secret"]
+    if secret_hits:
+        return {
+            "provider": "pre-llm-gate",
+            "mode": mode,
+            "ai_available": bool(api_key or gemini_key),
+            "error": f"Blocked before LLM call: {secret_hits[0]['message']} in {payload.filename}.",
+            "issues": [{"severity": "error", "type": "SecretLeakRisk", "line": 1, "message": secret_hits[0]["message"]}],
+            "fixed_code": None,
+        }
 
     if not api_key and gemini_key:
         gem_res = gemini_analyze(code=payload.code, api_key=gemini_key)
@@ -426,8 +437,26 @@ async def debug_repo(payload: RepoDebugRequest):
     groq_key = (payload.apiKey or os.getenv("GROQ_API_KEY") or os.getenv("GROQ_TOKEN") or "").strip()
     gemini_key = (payload.geminiKey or os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY or "").strip()
 
+    gate_findings = pre_llm_deterministic_gate(payload.files)
+    secret_hits = [g for g in gate_findings if g.get("kind") == "potential-secret"]
+    if secret_hits:
+        return {
+            "provider": "pre-llm-gate",
+            "mode": mode,
+            "ai_available": bool(groq_key or gemini_key),
+            "error": f"Blocked before LLM call: {secret_hits[0]['message']} in {secret_hits[0]['path']}.",
+            "issues": [{"file": s["path"], "severity": "error", "line": 1, "message": s["message"]} for s in secret_hits],
+            "updated_files": {},
+            "skipped_files": list(payload.files.keys()),
+            "rate_limited": 0,
+        }
+
+    path_filter = filter_protected_paths(list(payload.files.keys()))
+    protected_skipped = path_filter["skipped"]
+    working_files = {p: c for p, c in payload.files.items() if p not in set(protected_skipped)}
+
     local_issues = []
-    for path, content in payload.files.items():
+    for path, content in working_files.items():
         for hint in local_python_hint(content, path):
             hint["file"] = path
             local_issues.append(hint)
@@ -450,7 +479,7 @@ async def debug_repo(payload: RepoDebugRequest):
     # ── Multi-Pass File-by-File Execution with Per-File Model Rotation ──
     if mode in {"transform", "improve", "update", "generate"}:
         bundle, included = _build_repo_bundle(
-            payload.files,
+            working_files,
             max_total_chars=24_000 if gemini_key else 7_500,
             per_file_cap=5_000 if gemini_key else 1_600,
             max_files_included=10 if gemini_key else 6,
@@ -558,6 +587,12 @@ async def debug_repo(payload: RepoDebugRequest):
                 else:
                     file_notes.append(f"Skipped {target_path}: no code returned by model.")
 
+        skipped_list = list(protected_skipped) + [
+            n.split(":", 1)[0].replace("Skipped ", "").strip()
+            for n in file_notes
+            if n.startswith("Skipped ")
+        ]
+        rate_limited_cnt = sum(1 for n in file_notes if "429" in n)
         return {
             "provider": provider_used,
             "mode": mode,
@@ -569,11 +604,13 @@ async def debug_repo(payload: RepoDebugRequest):
             "notes": file_notes or [f"Updated {len(valid_updates)} file(s) across {repo_label}."],
             "issues": local_issues,
             "updated_files": valid_updates,
+            "skipped_files": skipped_list,
+            "rate_limited": rate_limited_cnt,
         }
 
     # ── Single-Pass Analysis Modes (overview / audit / fix) ──
     bundle, included = _build_repo_bundle(
-        payload.files,
+        working_files,
         max_total_chars=24_000 if gemini_key else 8_500,
         per_file_cap=5_000 if gemini_key else 1_800,
         max_files_included=10 if gemini_key else 6,
@@ -648,6 +685,8 @@ async def debug_repo(payload: RepoDebugRequest):
         "notes": parsed.get("notes") if isinstance(parsed.get("notes"), list) else [],
         "issues": merged_issues,
         "updated_files": valid_updates,
+        "skipped_files": list(protected_skipped),
+        "rate_limited": 0,
     }
 
 

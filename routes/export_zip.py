@@ -16,6 +16,7 @@ class ProjectZipRequest(BaseModel):
     files: dict[str, str] = Field(..., min_length=1)
     only_paths: list[str] | None = None
     wrap_in_root_folder: bool = True
+    include_manifest: bool = False
 
 
 def _safe_archive_name(raw_name: str) -> str:
@@ -48,6 +49,8 @@ def generate_project_zip(payload: ProjectZipRequest):
             rel_path = _safe_rel_path(raw_path)
             if not rel_path:
                 continue
+            if rel_path.split("/")[-1].lower() in {".env", ".env.local", ".env.production"}:
+                continue
 
             encoded = (content or "").encode("utf-8")
             total_bytes += len(encoded)
@@ -60,6 +63,13 @@ def generate_project_zip(payload: ProjectZipRequest):
 
     if written == 0:
         raise HTTPException(status_code=422, detail="No valid files provided to package.")
+
+    if payload.include_manifest:
+        exported_list = [p for p in sorted(payload.files.keys()) if (selected is None or p in selected)]
+        manifest_bytes = build_export_manifest_payload(exported_list, version="15.0.0").encode("utf-8")
+        with zipfile.ZipFile(buf, mode="a", compression=zipfile.ZIP_DEFLATED) as zf_append:
+            m_arc = f"{root_folder}/changes.json" if payload.wrap_in_root_folder else "changes.json"
+            zf_append.writestr(m_arc, manifest_bytes)
 
     buf.seek(0)
     filename = f"{root_folder}.zip"
