@@ -22,6 +22,10 @@ MAX_CODE_CHARS = 100_000
 ALLOWED_MODES = {"analyze", "fix", "improve", "update", "refactor", "optimize", "security", "tests", "custom"}
 ALLOWED_REPO_MODES = {"overview", "audit", "update", "improve", "transform", "fix", "generate"}
 
+# Exclude raw data/corpus files from LLM source bundles while keeping them in the manifest
+_DATA_EXTENSIONS = {".txt", ".csv", ".tsv", ".sql", ".log", ".ndjson"}
+_DATA_DIR_PREFIXES = ("data/", "datasets/", "corpus/", "dictionaries/", "logs/")
+
 
 class DebugRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=MAX_CODE_CHARS)
@@ -63,21 +67,58 @@ def _clean_rel_path(path: str) -> str:
     return "/".join(parts)
 
 
-def _build_repo_bundle(files: dict[str, str], max_total_chars: int = 48_000) -> tuple[str, list[str]]:
+def _is_data_or_corpus_file(path: str) -> bool:
+    low = path.lower()
+    if any(low.startswith(prefix) for prefix in _DATA_DIR_PREFIXES):
+        return True
+    _, ext = os.path.splitext(low)
+    return ext in _DATA_EXTENSIONS
+
+
+def _build_repo_bundle(
+    files: dict[str, str],
+    max_total_chars: int = 16_000,
+    per_file_cap: int = 3_500,
+    max_files_included: int = 10,
+) -> tuple[str, list[str]]:
     if not files:
         return "REPOSITORY FILE MANIFEST:\n(empty project)", []
-    priority_names = {"readme.md", "app.py", "main.py", "index.py", "package.json", "requirements.txt", "index.html"}
-    ordered = sorted(
-        files.items(),
-        key=lambda kv: (0 if kv[0].split("/")[-1].lower() in priority_names else 1, kv[0].count("/"), kv[0]),
-    )
-    manifest = [f"- {path} ({len(content)} chars)" for path, content in ordered]
-    chunks = ["REPOSITORY FILE MANIFEST:\n" + "\n".join(manifest)]
-    used = len(chunks[0])
+
+    priority_names = {
+        "index.html", "app.py", "main.py", "index.py",
+        "app.js", "script.js", "main.js", "style.css", "styles.css",
+        "package.json", "requirements.txt", "readme.md",
+    }
+
+    def _rank(kv: tuple[str, str]):
+        path = kv[0]
+        low = path.lower()
+        base = low.split("/")[-1]
+        is_data = _is_data_or_corpus_file(low)
+        is_priority = base in priority_names
+        return (
+            1 if is_data else 0,
+            0 if is_priority else 1,
+            path.count("/"),
+            path,
+        )
+
+    ordered = sorted(files.items(), key=_rank)
+    manifest_lines = []
+    for path, content in ordered:
+        tag = " [data/corpus omitted from prompt]" if _is_data_or_corpus_file(path) else ""
+        manifest_lines.append(f"- {path} ({len(content)} chars){tag}")
+
+    manifest_block = "REPOSITORY FILE MANIFEST:\n" + "\n".join(manifest_lines[:80])
+    chunks = [manifest_block]
+    used = len(manifest_block)
     included_paths: list[str] = []
 
     for path, content in ordered:
-        per_file_cap = 9_000
+        if len(included_paths) >= max_files_included:
+            break
+        if _is_data_or_corpus_file(path):
+            continue
         snippet = content if len(content) <= per_file_cap else content[:per_file_cap] + "\n# ... [truncated] ..."
         block = f"\n=== FILE: {path} ===\n{snippet}"
         if used + len(block) > max_total_chars:
@@ -223,10 +264,9 @@ async def debug_repo(payload: RepoDebugRequest):
     elif mode == "transform":
         extra = f" Specific focus: {user_goal}" if user_goal else ""
         task_prompt = (
-            f"Perform a World-Class Transformation across the entire project '{repo_label}'.{extra}\n"
-            "Elevate UI/UX polish, responsive layout, architecture modularity, input validation, error handling, security headers, and developer ergonomics across all relevant project files while preserving core functionality. "
-            "You may update existing files and add missing essential project files (such as README.md, .env.example, or tests). "
-            "Provide the COMPLETE content for every modified or new file. "
+            f"Perform a World-Class Transformation across the core source files of project '{repo_label}'.{extra}\n"
+            "Elevate UI/UX polish, responsive layout, architecture modularity, input validation, and error handling across the primary source files (do not rewrite raw data/corpus files). "
+            "Provide the COMPLETE content for every modified or new source file (up to 6 key files). "
             "Return a valid JSON object with keys: "
             '"summary" (executive summary of the transformation), '
             '"updated_files" (object mapping exact relative file path -> complete file content string), '
@@ -236,7 +276,7 @@ async def debug_repo(payload: RepoDebugRequest):
         extra = f" Specific focus: {user_goal}" if user_goal else ""
         task_prompt = (
             f"Improve the overall quality, readability, consistency, and maintainability across project '{repo_label}'.{extra}\n"
-            "Refactor duplicate code, strengthen error handling, standardize API responses, and clean up structure across affected files. "
+            "Refactor duplicate code, strengthen error handling, and clean up structure across primary source files. "
             "Provide the COMPLETE updated content for each modified file. "
             "Return a valid JSON object with keys: "
             '"summary" (what was improved across the project), '
@@ -267,35 +307,50 @@ async def debug_repo(payload: RepoDebugRequest):
     session = _session()
     try:
         model = resolve_model(session, api_key, configured=GROQ_MODEL or None)
-        req_body = {
-            "model": model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "You are a principal software architect generating and upgrading multi-file repositories. Always respond with valid JSON only.",
-                },
-                {"role": "user", "content": f"{task_prompt}\n\n{bundle}"},
-            ],
-            "temperature": 0.2 if mode == "generate" else 0.15,
-            "max_tokens": 8192,
-        }
-        res = session.post(
-            GROQ_URL,
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json=req_body,
-            timeout=90,
-        )
-        if res.status_code == 404:
-            invalidate_model_cache()
-            discovered = resolve_model(session, api_key, configured=None, force_refresh=True)
-            if discovered and discovered != model:
-                req_body["model"] = discovered
-                res = session.post(
-                    GROQ_URL,
-                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                    json=req_body,
-                    timeout=90,
-                )
+
+        def _post_repo(bundle_text: str, max_tokens: int = 4096):
+            req_body = {
+                "model": model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You are a principal software architect generating and upgrading multi-file repositories. Always respond with valid JSON only.",
+                    },
+                    {"role": "user", "content": f"{task_prompt}\n\n{bundle_text}"},
+                ],
+                "temperature": 0.2 if mode == "generate" else 0.15,
+                "max_tokens": max_tokens,
+            }
+            resp = session.post(
+                GROQ_URL,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=req_body,
+                timeout=90,
+            )
+            if resp.status_code == 404:
+                invalidate_model_cache()
+                discovered = resolve_model(session, api_key, configured=None, force_refresh=True)
+                if discovered and discovered != req_body["model"]:
+                    req_body["model"] = discovered
+                    resp = session.post(
+                        GROQ_URL,
+                        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                        json=req_body,
+                        timeout=90,
+                    )
+            return resp
+
+        res = _post_repo(bundle, max_tokens=4096)
+
+        # Automatic compact retry if Groq returns HTTP 413 (Request Entity / TPM Too Large)
+        if res.status_code == 413:
+            compact_bundle, included = _build_repo_bundle(
+                payload.files,
+                max_total_chars=6_500,
+                per_file_cap=1_800,
+                max_files_included=4,
+            )
+            res = _post_repo(compact_bundle, max_tokens=3000)
 
         if not res.ok:
             return {
