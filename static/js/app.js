@@ -2329,33 +2329,6 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       };
     }
-        const projId = historyUiState.selectedProjectId;
-        const path = historyUiState.selectedFilePath;
-        if (!projId || !path) return;
-
-        if (projId === state.projectId && state.files.has(path)) {
-          const f = state.files.get(path);
-          f.content = newVal;
-          f.dirty = newVal !== f.original;
-          f.changeReason = 'Manual History Edit';
-          f.updatedAt = new Date().toISOString();
-          if (state.active === path && state.editor) {
-            state.suppressChange = true;
-            state.editor.setValue(newVal);
-            state.suppressChange = false;
-          }
-          renderTabsAndFiles();
-          persistCurrentProject(true);
-        } else {
-          const store = readSavedProjects();
-          if (store[projId]?.files) {
-            store[projId].files[path] = newVal;
-            localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
-          }
-        }
-        renderHistoryView();
-      };
-    }
     if ($('downloadUpdatedZipBtn')) {
       $('downloadUpdatedZipBtn').onclick = async () => {
         $('downloadZipModal').classList.add('hidden');
@@ -2683,6 +2656,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         document.querySelectorAll('.modal:not(.hidden), .menu-dropdown:not(.hidden)').forEach((el) => el.classList.add('hidden'));
       }
     });
+    } catch (err) { console.warn('[BugFalse init]', err); }
   }
 
   if (document.readyState === 'loading') {
@@ -2707,7 +2681,6 @@ const BugFalseStorage = (() => {
   const STORE = 'projects';
   let dbPromise = null;
 
-    } catch (err) { console.warn('[BugFalse init]', err); }
 
   function openDb() {
     if (typeof indexedDB === 'undefined') return Promise.resolve(null);
