@@ -15,8 +15,6 @@ from services.groq_service import (
     GROQ_URL,
     _session,
     analyze_code as groq_analyze,
-    invalidate_model_cache,
-    resolve_model,
 )
 
 router = APIRouter()
@@ -26,6 +24,7 @@ ALLOWED_REPO_MODES = {"overview", "audit", "update", "improve", "transform", "fi
 
 _DATA_EXTENSIONS = {".txt", ".csv", ".tsv", ".sql", ".log", ".ndjson"}
 _DATA_DIR_PREFIXES = ("data/", "datasets/", "corpus/", "dictionaries/", "logs/")
+_GROQ_MODELS_CACHE: dict[str, Any] = {"models": [], "expires": 0.0}
 
 
 class DebugRequest(BaseModel):
@@ -78,9 +77,9 @@ def _is_data_or_corpus_file(path: str) -> bool:
 
 def _build_repo_bundle(
     files: dict[str, str],
-    max_total_chars: int = 18_000,
-    per_file_cap: int = 4_000,
-    max_files_included: int = 10,
+    max_total_chars: int = 14_000,
+    per_file_cap: int = 3_000,
+    max_files_included: int = 8,
 ) -> tuple[str, list[str]]:
     if not files:
         return "REPOSITORY FILE MANIFEST:\n(empty project)", []
@@ -107,10 +106,10 @@ def _build_repo_bundle(
     ordered = sorted(files.items(), key=_rank)
     manifest_lines = []
     for path, content in ordered:
-        tag = " [data/corpus omitted from prompt]" if _is_data_or_corpus_file(path) else ""
+        tag = " [data/corpus omitted]" if _is_data_or_corpus_file(path) else ""
         manifest_lines.append(f"- {path} ({len(content)} chars){tag}")
 
-    manifest_block = "REPOSITORY FILE MANIFEST:\n" + "\n".join(manifest_lines[:80])
+    manifest_block = "REPOSITORY FILE MANIFEST:\n" + "\n".join(manifest_lines[:60])
     chunks = [manifest_block]
     used = len(manifest_block)
     included_paths: list[str] = []
@@ -134,7 +133,7 @@ def _build_repo_bundle(
 def _parse_json_object(raw_text: str) -> dict[str, Any]:
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json|[a-zA-Z]+)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE | re.DOTALL).strip()
+        cleaned = re.sub(r"^```(?:json|[a-zA-Z0-9_-]+)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE | re.DOTALL).strip()
     try:
         parsed = json.loads(cleaned)
         if isinstance(parsed, dict):
@@ -149,7 +148,6 @@ def _parse_json_object(raw_text: str) -> dict[str, Any]:
                 return parsed
         except Exception:
             pass
-    # Salvage `"content": "..."` even if trailing JSON brace was cut off
     content_match = re.search(r'"(?:content|fixed_code|updated_code|code)"\s*:\s*"((?:\\.|[^"\\])*)', cleaned)
     if content_match:
         try:
@@ -166,13 +164,61 @@ def _extract_file_code(file_res: dict[str, Any], raw_fallback: str = "") -> str:
         val = file_res.get(key)
         if isinstance(val, str) and val.strip():
             return val
-    # If LLM returned raw source code instead of JSON wrapper
     text = (raw_fallback or file_res.get("summary") or "").strip()
     if text.startswith("```"):
         text = re.sub(r"^```[a-zA-Z0-9_-]*\s*|\s*```$", "", text, flags=re.DOTALL).strip()
     if text and not text.startswith("{") and len(text) > 25:
         return text
     return ""
+
+
+def _get_groq_model_pool(session, token: str) -> list[str]:
+    """Return an ordered pool of live Groq chat models so 429 TPM limits rotate across models immediately."""
+    now = time.time()
+    if _GROQ_MODELS_CACHE["models"] and _GROQ_MODELS_CACHE["expires"] > now:
+        live_ids = list(_GROQ_MODELS_CACHE["models"])
+    else:
+        live_ids = []
+        try:
+            res = session.get(
+                "https://api.groq.com/openai/v1/models",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=15,
+            )
+            if res.ok:
+                live_ids = [
+                    str(m["id"])
+                    for m in res.json().get("data", [])
+                    if isinstance(m, dict) and m.get("id")
+                ]
+                _GROQ_MODELS_CACHE.update(models=live_ids, expires=now + 600)
+        except Exception:
+            pass
+
+    preferred = [
+        "llama-3.3-70b-versatile",
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+        "llama-4-maverick-17b-128e-instruct",
+        "qwen/qwen3-32b",
+        "llama-3.1-8b-instant",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+    ]
+    pool: list[str] = []
+    if GROQ_MODEL:
+        pool.append(GROQ_MODEL)
+    for m in preferred:
+        if (not live_ids or m in live_ids) and m not in pool:
+            pool.append(m)
+    for mid in live_ids:
+        low = mid.lower()
+        if mid in pool or any(x in low for x in ("embed", "whisper", "guard", "tts", "speech")):
+            continue
+        if any(x in low for x in ("llama", "qwen", "gpt-oss", "mixtral", "gemma")):
+            pool.append(mid)
+    return pool or ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 
 
 def _call_llm_json(
@@ -182,8 +228,9 @@ def _call_llm_json(
     gemini_key: str,
     max_tokens: int = 4096,
     temperature: float = 0.15,
+    start_offset: int = 0,
 ) -> tuple[dict[str, Any] | None, str | None, str, str]:
-    """Call Gemini (1M context) when configured, or Groq with automatic 404/429 retry."""
+    """Call Gemini (1M context) when configured, or rotate across Groq models on 429/404."""
     if gemini_key:
         try:
             gem_sess = requests.Session()
@@ -211,9 +258,14 @@ def _call_llm_json(
         return None, "No AI API key configured.", "local", ""
 
     session = _session()
-    try:
-        model = resolve_model(session, groq_key, configured=GROQ_MODEL or None)
-        req_body = {
+    pool = _get_groq_model_pool(session, groq_key)
+    if start_offset and len(pool) > 1:
+        shift = start_offset % len(pool)
+        pool = pool[shift:] + pool[:shift]
+
+    last_err = "HTTP 429"
+    for model in pool[:5]:
+        req_body: dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -221,34 +273,49 @@ def _call_llm_json(
             ],
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "response_format": {"type": "json_object"},
         }
-        res = None
-        for attempt in range(3):
+        try:
             res = session.post(
                 GROQ_URL,
                 headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
                 json=req_body,
                 timeout=90,
             )
-            if res.status_code == 404:
-                invalidate_model_cache()
-                discovered = resolve_model(session, groq_key, configured=None, force_refresh=True)
-                if discovered and discovered != req_body["model"]:
-                    req_body["model"] = discovered
-                    continue
-            if res.status_code == 429 and attempt < 2:
-                time.sleep(2.5 * (attempt + 1))
+            if res.status_code == 400 and "response_format" in req_body:
+                req_body.pop("response_format", None)
+                res = session.post(
+                    GROQ_URL,
+                    headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
+                    json=req_body,
+                    timeout=90,
+                )
+
+            if res.status_code in (404, 413, 429, 500, 502, 503):
+                detail = ""
+                try:
+                    detail = res.json().get("error", {}).get("message", "")[:120]
+                except Exception:
+                    detail = res.text[:120]
+                last_err = f"HTTP {res.status_code}" + (f" ({detail})" if detail else "")
+                # Immediately try next model in pool (each Groq model has its own separate TPM bucket!)
                 continue
-            break
 
-        if res is None or not res.ok:
-            code = res.status_code if res is not None else "error"
-            return None, f"HTTP {code}", "groq", ""
+            if not res.ok:
+                return None, f"HTTP {res.status_code}", "groq", ""
 
-        raw_content = res.json()["choices"][0]["message"]["content"]
-        return _parse_json_object(raw_content), None, "groq", raw_content
-    except requests.RequestException:
-        return None, "AI request timed out or failed.", "groq", ""
+            data = res.json()
+            msg = (data.get("choices") or [{}])[0].get("message") or {}
+            raw_content = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            if not raw_content:
+                last_err = f"empty response from {model}"
+                continue
+            return _parse_json_object(raw_content), None, f"groq ({model})", raw_content
+        except requests.RequestException:
+            last_err = "AI request timed out or failed."
+            continue
+
+    return None, last_err, "groq", ""
 
 
 def _resolve_target_path(raw_target: str, existing_files: dict[str, str], allow_new: bool) -> str:
@@ -257,7 +324,6 @@ def _resolve_target_path(raw_target: str, existing_files: dict[str, str], allow_
         return ""
     if clean in existing_files:
         return clean
-    # Match by basename if LLM omitted parent folder (e.g. "style.css" -> "assets/css/style.css")
     base = clean.split("/")[-1].lower()
     matches = [p for p in existing_files if p.split("/")[-1].lower() == base and not _is_data_or_corpus_file(p)]
     if len(matches) == 1:
@@ -349,12 +415,12 @@ async def debug_repo(payload: RepoDebugRequest):
     user_goal = (payload.instruction or "").strip()
     sys_prompt = "You are a principal software architect generating and upgrading multi-file repositories. Always respond with valid JSON only."
 
-    # ── Multi-Pass File-by-File Execution for transform / improve / update / generate ──
+    # ── Multi-Pass File-by-File Execution with Per-File Model Rotation ──
     if mode in {"transform", "improve", "update", "generate"}:
         bundle, included = _build_repo_bundle(
             payload.files,
-            max_total_chars=24_000 if gemini_key else 12_000,
-            per_file_cap=5_000 if gemini_key else 2_500,
+            max_total_chars=24_000 if gemini_key else 10_000,
+            per_file_cap=5_000 if gemini_key else 2_000,
             max_files_included=10 if gemini_key else 6,
         )
         candidate_list = ", ".join(included[:10]) if included else "(new files)"
@@ -363,11 +429,11 @@ async def debug_repo(payload: RepoDebugRequest):
             idea = user_goal or "Build a clean, market-ready full-stack web application with FastAPI backend, responsive UI, README, and tests."
             plan_prompt = (
                 f"Plan a complete, market-ready project '{repo_label}' from this idea: {idea}\n"
-                "Select 4 to 6 essential files to create. Return ONLY valid JSON with keys:\n"
+                "Select 4 essential files to create. Return ONLY valid JSON with keys:\n"
                 '- "summary": concise description of the application\n'
                 '- "architecture": list of key modules and how they connect\n'
                 '- "shared_contract": concise design tokens, CSS classes, HTML element IDs, and API routes that all files must share\n'
-                '- "target_files": ordered list of 4 to 6 exact relative file paths to generate'
+                '- "target_files": ordered list of 4 exact relative file paths to generate'
             )
         else:
             mode_desc = {
@@ -393,20 +459,10 @@ async def debug_repo(payload: RepoDebugRequest):
             plan_prompt,
             groq_key=groq_key,
             gemini_key=gemini_key,
-            max_tokens=1500,
+            max_tokens=1300,
             temperature=0.15,
+            start_offset=0,
         )
-        if plan_err == "HTTP 413" and groq_key:
-            compact_bundle, included = _build_repo_bundle(payload.files, max_total_chars=5_500, per_file_cap=1_400, max_files_included=4)
-            plan_prompt_compact = plan_prompt.split("\n\nREPOSITORY FILE MANIFEST:")[0] + f"\n\n{compact_bundle}"
-            plan_data, plan_err, provider_used, _ = _call_llm_json(
-                sys_prompt,
-                plan_prompt_compact,
-                groq_key=groq_key,
-                gemini_key="",
-                max_tokens=1200,
-                temperature=0.15,
-            )
 
         if plan_err or not isinstance(plan_data, dict):
             return {
@@ -437,9 +493,9 @@ async def debug_repo(payload: RepoDebugRequest):
         valid_updates: dict[str, str] = {}
         file_notes: list[str] = []
 
-        for target_path in targets:
+        for idx, target_path in enumerate(targets):
             existing_code = payload.files.get(target_path, "")
-            existing_snippet = existing_code[:8_000] if existing_code else "(new file to create)"
+            existing_snippet = existing_code[:6_000] if existing_code else "(new file to create)"
             file_prompt = (
                 f"Project: {repo_label} | Mode: {mode}\n"
                 f"Goal Summary: {summary_text}\n"
@@ -447,15 +503,17 @@ async def debug_repo(payload: RepoDebugRequest):
                 + (f"Shared Cross-File Contract (strictly match IDs, classes, routes & imports):\n{shared_contract}\n\n" if shared_contract else "")
                 + f"Target File: {target_path}\n"
                 + f"Current File Content:\n```\n{existing_snippet}\n```\n\n"
-                + 'Return ONLY a valid JSON object with a single key "content" containing the COMPLETE, runnable updated source code for this file (keep it clean, self-contained, and free of placeholder stubs).'
+                + 'Return ONLY a valid JSON object with a single key "content" containing the COMPLETE, runnable updated source code for this file (concise, self-contained, and free of placeholder stubs).'
             )
-            file_res, file_err, _, raw_file_text = _call_llm_json(
+            # Rotate start_offset per file so each file uses a fresh Groq model TPM bucket
+            file_res, file_err, used_model, raw_file_text = _call_llm_json(
                 sys_prompt,
                 file_prompt,
                 groq_key=groq_key,
                 gemini_key=gemini_key,
                 max_tokens=4096,
                 temperature=0.15,
+                start_offset=idx + 1,
             )
             if file_err:
                 file_notes.append(f"Skipped {target_path}: {file_err}")
@@ -465,8 +523,9 @@ async def debug_repo(payload: RepoDebugRequest):
                 if new_code:
                     if target_path not in payload.files or new_code.strip() != existing_code.strip():
                         valid_updates[target_path] = new_code
+                        file_notes.append(f"Generated {target_path} via {used_model}")
                 else:
-                    file_notes.append(f"Skipped {target_path}: empty code returned.")
+                    file_notes.append(f"Skipped {target_path}: no code returned by model.")
 
         return {
             "provider": provider_used,
@@ -484,8 +543,8 @@ async def debug_repo(payload: RepoDebugRequest):
     # ── Single-Pass Analysis Modes (overview / audit / fix) ──
     bundle, included = _build_repo_bundle(
         payload.files,
-        max_total_chars=24_000 if gemini_key else 14_000,
-        per_file_cap=5_000 if gemini_key else 3_000,
+        max_total_chars=24_000 if gemini_key else 11_000,
+        per_file_cap=5_000 if gemini_key else 2_200,
         max_files_included=10 if gemini_key else 6,
     )
 
@@ -523,16 +582,6 @@ async def debug_repo(payload: RepoDebugRequest):
         max_tokens=4096,
         temperature=0.15,
     )
-    if err == "HTTP 413" and groq_key:
-        compact_bundle, included = _build_repo_bundle(payload.files, max_total_chars=6_000, per_file_cap=1_600, max_files_included=4)
-        parsed, err, provider_used, _ = _call_llm_json(
-            sys_prompt,
-            f"{task_prompt}\n\n{compact_bundle}",
-            groq_key=groq_key,
-            gemini_key="",
-            max_tokens=3000,
-            temperature=0.15,
-        )
 
     if err or not isinstance(parsed, dict):
         return {
