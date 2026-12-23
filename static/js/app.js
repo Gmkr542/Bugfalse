@@ -304,7 +304,7 @@ print(calculate_total([]))
     logTerminal(`⚡ Auto-scanning ${sourceLabel} (${state.files.size} files) for bugs & broken imports...`, 'ai');
 
     setPhoneManagerProgress(true, 'Auto-fixing project bugs on load...', 45);
-    await runRepoAction('fix', `Automatically audit and fix cross-file bugs, syntax issues, broken imports, and runtime edge cases in ${sourceLabel}.`, { stayOnCurrentView: true, changeReason: 'Auto-Fix on Repo Load' });
+    await runRepoAction('fix', `Automatically audit and fix cross-file syntax errors, broken imports, and runtime edge cases in code/style files (skip README.md and keep existing UI copy/labels) for ${sourceLabel}.`, { stayOnCurrentView: true, changeReason: 'Auto-Fix on Repo Load' });
     persistCurrentProject(true);
     setPhoneManagerProgress(false, 'Auto-Fix Saved', 100);
 
