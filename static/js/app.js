@@ -790,6 +790,10 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           `${data.summary || 'Completed.'}
 Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       }
+      if ($('actionDestTelemetry')) {
+        $('actionDestTelemetry').classList.remove('hidden');
+        $('actionDestTelemetry').textContent = `Updated ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
+      }
       renderActionDestinationContent();
     } catch (err) {
       if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = 'Error';
@@ -1832,6 +1836,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     const d = computeLineDiff(f.original ?? f.content, f.content);
     if ($('editorDiffBeforePre')) $('editorDiffBeforePre').innerHTML = d.origHtml;
     if ($('editorDiffAfterPre')) $('editorDiffAfterPre').innerHTML = d.modHtml;
+    if ($('editorDiffBeforePre') && $('editorDiffAfterPre')) {
+      $('editorDiffBeforePre').scrollTop = 0;
+      $('editorDiffAfterPre').scrollTop = 0;
+    }
   }
 
   function syncEditor() {

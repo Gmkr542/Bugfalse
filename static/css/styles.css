@@ -1946,3 +1946,41 @@ body.empty-launch .editor-stage-bar,
 body.empty-launch .editor-diff-split {
   display: none !important;
 }
+
+/* v29: Semantic UI tokens, focus-visible rings, reduced-motion guard & rail/diff polish */
+:root {
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 14px;
+  --space-lg: 20px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --rail-w: 280px;
+  --pane-min-h: 440px;
+  --modal-max-w: min(750px, 94vw);
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rail-subnotify .hist-subnotify-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+.editor-diff-split {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
