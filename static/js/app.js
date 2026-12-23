@@ -248,7 +248,6 @@ print(calculate_total([]))
 
   // ── Hands-Free Autonomous Debugger, Contextual Suggester & Studio Pipeline ──
   function updateHandsFreeUi() {
-    const btn = $('handsFreeBtn');
     const lbl = $('handsFreeLabel');
     const chk = $('toggleHandsFree');
     if (btn) {
@@ -865,8 +864,68 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         `<div style="display:flex;align-items:center;gap:8px">` +
         `<span class="meta">${esc(timeStr)}</span>` +
         `<button type="button" class="btn small" data-hist-notify-file="${esc(n.path)}">Inspect</button>` +
+        `<button type="button" class="btn small" data-hist-undo-notif="${esc(n.id || '')}" data-hist-undo-file="${esc(n.path)}">Undo</button>` +
         `</div></div>`;
     }).join('');
+  }
+
+
+  function restoreHistoryPoint(targetPath, notifId = '') {
+    try {
+      const store = readSavedProjects();
+      const projId = historyUiState.selectedProjectId || state.projectId;
+      const proj = store[projId];
+      if (!proj) return;
+      const path = targetPath || historyUiState.selectedFilePath || state.active;
+      if (!path) return;
+      const prevContent =
+        (proj.originals && Object.prototype.hasOwnProperty.call(proj.originals, path))
+          ? proj.originals[path]
+          : (state.files && state.files.has(path) ? state.files.get(path).original : null);
+      if (prevContent === null || prevContent === undefined) {
+        logTerminal(`No baseline snapshot found for ${path}.`, 'sys');
+        return;
+      }
+      if (proj.files && Object.prototype.hasOwnProperty.call(proj.files, path)) {
+        proj.files[path] = prevContent;
+      }
+      if (Array.isArray(proj.changedAreas)) {
+        proj.changedAreas = proj.changedAreas.filter((c) => c.path !== path);
+      }
+      if (Array.isArray(proj.notifications)) {
+        proj.notifications = [
+          {
+            id: `undo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            path,
+            reason: 'Undo Point',
+            detail: `Restored ${path} to previous state${notifId ? ' from history point' : ''}`,
+            timestamp: new Date().toISOString(),
+          },
+          ...proj.notifications,
+        ].slice(0, 120);
+      }
+      proj.updatedAt = new Date().toISOString();
+      store[projId] = proj;
+      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+      if (typeof BugFalseStorage !== 'undefined') {
+        BugFalseStorage.saveProjectSnapshot(proj);
+      }
+      if (state.projectId === projId && state.files && state.files.has(path)) {
+        const f = state.files.get(path);
+        f.content = prevContent;
+        f.dirty = false;
+        if (state.active === path && state.editor) {
+          state.suppressChange = true;
+          state.editor.setValue(prevContent);
+          state.suppressChange = false;
+        }
+        renderTabsAndFiles();
+      }
+      renderHistoryView();
+      logTerminal(`Restored ${path} to previous state.`, 'ok');
+    } catch (err) {
+      console.warn('[BugFalse undo point]', err);
+    }
   }
 
   function renderHistoryView() {
@@ -945,7 +1004,6 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       const origCode = Object.prototype.hasOwnProperty.call(originalsObj, targetPath) ? originalsObj[targetPath] : curCode;
       if ($('histEditorFileLabel')) $('histEditorFileLabel').textContent = `SOURCE — ${targetPath}`;
       if ($('histDiffHeaderLabel')) $('histDiffHeaderLabel').textContent = `DIFF VIEWER — ${targetPath}`;
-      if ($('histCodeTextarea')) $('histCodeTextarea').value = curCode;
 
       const diff = computeLineDiff(origCode, curCode);
       if ($('diffOriginalPre')) $('diffOriginalPre').innerHTML = diff.origHtml;
@@ -1859,6 +1917,28 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }
   }
 
+
+  function openNewProjectModal(focusPrompt = false) {
+    const modal = $('newProjectModal');
+    if (!modal) return;
+    if ($('newProjectNameInput')) $('newProjectNameInput').value = '';
+    if ($('newProjectPromptInput')) $('newProjectPromptInput').value = '';
+    modal.classList.remove('hidden');
+    const target = focusPrompt ? $('newProjectPromptInput') : $('newProjectNameInput');
+    target?.focus();
+  }
+
+  function openGithubImportModal() {
+    const modal = $('githubModal');
+    if (!modal) return;
+    if ($('githubStatusMsg')) {
+      $('githubStatusMsg').textContent = '';
+      $('githubStatusMsg').className = 'modal-msg';
+    }
+    modal.classList.remove('hidden');
+    $('githubUrlInput')?.focus();
+  }
+
   function openSwitchProjectModal() {
     const listEl = $('savedProjectsList');
     const store = readSavedProjects();
@@ -1879,6 +1959,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   function init() {
+    try {
+
     document.body.classList.toggle('light', state.theme === 'light');
     updateHandsFreeUi();
     renderRecentProjectsStrip();
@@ -1948,7 +2030,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         if (cmd === 'load-sample') openFile('main.py', SAMPLE_CODE);
         if (cmd === 'open-files') $('fileInput').click();
         if (cmd === 'open-folder') $('folderInput').click();
-        if (cmd === 'github-import') { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); }
+        if (cmd === 'github-import') { openGithubImportModal(); }
         if (cmd === 'github-push') {
           $('pushStatusMsg').textContent = '';
           if (state.lastRepo) { $('pushRepoInput').value = state.lastRepo.url; $('pushBranchInput').value = state.lastRepo.branch; }
@@ -2066,6 +2148,11 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       }
 
+      const undoBtn = e.target.closest('[data-hist-undo-notif]');
+      if (undoBtn) {
+        restoreHistoryPoint(undoBtn.dataset.histUndoFile || '', undoBtn.dataset.histUndoNotif || '');
+        return;
+      }
       const histNotifFile = e.target.closest('[data-hist-notify-file]')?.dataset.histNotifyFile;
       if (histNotifFile) {
         historyUiState.selectedFilePath = histNotifFile;
@@ -2156,12 +2243,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     });
 
     // Empty Overlay & Drawer Buttons
-    if ($('handsFreeBtn')) {
-      $('handsFreeBtn').onclick = () => toggleHandsFree();
     }
-    if ($('studioRoleSelect')) {
-      $('studioRoleSelect').value = state.studioRole;
-      $('studioRoleSelect').onchange = (e) => {
         state.studioRole = e.target.value;
         localStorage.setItem('bf-studiorole', state.studioRole);
         showTerminal();
@@ -2186,9 +2268,9 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         if (typeof fn === 'function') await fn();
       };
     }
-    $('startNewProjectBtn').onclick = () => { $('newProjectModal').classList.remove('hidden'); $('newProjectNameInput').focus(); };
+    if ($('startNewProjectBtn')) $('startNewProjectBtn').onclick = () => openNewProjectModal(true);
     $('startImportBtn').onclick = () => $('fileInput').click();
-    $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
+    if ($('startGithubBtn')) $('startGithubBtn').onclick = () => openGithubImportModal();
     $('drawerNewBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
     $('drawerZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('studioQuickTransformBtn')) $('studioQuickTransformBtn').onclick = () => runRepoAction('transform');
@@ -2211,6 +2293,12 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('closeHistSubNotifyBtn')) {
       $('closeHistSubNotifyBtn').onclick = () => {
         $('historySubNotificationsPanel')?.classList.add('hidden');
+      };
+    }
+    if ($('histUndoPointBtn')) {
+      $('histUndoPointBtn').onclick = () => {
+        const selected = $('historyChangedSelect')?.value || historyUiState.selectedFilePath || '';
+        restoreHistoryPoint(selected);
       };
     }
     if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal(true);
@@ -2247,11 +2335,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       };
     }
-    if ($('histSaveCodeBtn')) {
-      $('histSaveCodeBtn').onclick = () => {
         const projId = historyUiState.selectedProjectId;
         const path = historyUiState.selectedFilePath;
-        const newVal = $('histCodeTextarea')?.value ?? '';
         if (!projId || !path) return;
 
         if (projId === state.projectId && state.files.has(path)) {
@@ -2289,7 +2374,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         await downloadProjectZip(false);
       };
     }
-    $('drawerGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
+    if ($('drawerGithubBtn')) $('drawerGithubBtn').onclick = () => openGithubImportModal();
     $('drawerCloseBtn').onclick = () => { $('fileDrawer').classList.add('hidden'); requestAnimationFrame(() => state.editor?.layout()); };
     $('refreshPreviewBtn').onclick = refreshPreview;
 
@@ -2628,6 +2713,8 @@ const BugFalseStorage = (() => {
   const STORE = 'projects';
   let dbPromise = null;
 
+    } catch (err) { console.warn('[BugFalse init]', err); }
+
   function openDb() {
     if (typeof indexedDB === 'undefined') return Promise.resolve(null);
     if (dbPromise) return dbPromise;
@@ -2720,3 +2807,10 @@ function runStudioSmokeChecks() {
   };
   return checks;
 }
+
+// ── Frontend Transformation v9 Helpers ──
+const BF_FRONTEND_V9 = {
+  version: '10.0.0',
+  theme: 'elevated-dark-studio',
+  features: ['glass-topbar', 'pill-studio-tabs', 'elevated-cards', 'cache-busted-assets'],
+};

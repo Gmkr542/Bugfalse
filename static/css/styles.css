@@ -1426,3 +1426,78 @@ button { border: 0; background: transparent; cursor: pointer; }
   font: 10.5px var(--mono);
   white-space: nowrap;
 }
+
+
+/* ── BugFalse Studio — Big Frontend Transformation (v10) ── */
+:root {
+  --bg: #0b0f17;
+  --surface: #111722;
+  --surface2: #172030;
+  --border: rgba(148, 163, 184, 0.16);
+  --text: #e6edf7;
+  --muted: #93a4bc;
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --good: #22c55e;
+  --bad: #ef4444;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  background: radial-gradient(1200px 600px at 18% -10%, rgba(59, 130, 246, 0.12), transparent 60%), var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+header, .topbar {
+  backdrop-filter: blur(10px);
+  background: rgba(13, 19, 30, 0.88);
+  border-bottom: 1px solid var(--border);
+}
+
+#studioTabsBar {
+  gap: 6px;
+  padding: 6px 12px;
+  background: rgba(17, 23, 34, 0.78);
+  border-bottom: 1px solid var(--border);
+}
+
+#studioTabsBar .studio-tab {
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-weight: 500;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#studioTabsBar .studio-tab.active {
+  background: var(--accent-soft);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #dbeafe;
+}
+
+.clean-action-card, .clean-launch-card, .arch-card {
+  background: linear-gradient(180deg, rgba(23, 32, 48, 0.72), rgba(17, 23, 34, 0.92));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.clean-action-card:hover, .clean-launch-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(59, 130, 246, 0.45);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+}
+
+.modal-card {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #111827;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+}
+
+.btn.primary {
+  background: linear-gradient(180deg, #3b82f6, #2563eb);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #fff;
+}
