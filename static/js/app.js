@@ -2243,7 +2243,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     });
 
     // Empty Overlay & Drawer Buttons
-    }
+    
     if ($('toggleHandsFree')) {
       $('toggleHandsFree').checked = state.handsFree;
       $('toggleHandsFree').onchange = (e) => toggleHandsFree(e.target.checked);
