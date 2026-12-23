@@ -659,3 +659,23 @@ async def debug_status():
         "configured": configured,
         "model": os.getenv("GROQ_MODEL") or "auto-discover",
     }
+
+
+def pre_llm_deterministic_gate(files_dict):
+    """Quick local syntax/secret/path gate before invoking external LLM providers."""
+    findings = []
+    if not isinstance(files_dict, dict):
+        return findings
+    secret_patterns = ("AIza", "sk-", "ghp_", "xoxb-")
+    for path, content in files_dict.items():
+        if not isinstance(content, str):
+            continue
+        if path.endswith(".py"):
+            try:
+                compile(content, path, "exec")
+            except SyntaxError as exc:
+                findings.append({"path": path, "kind": "python-syntax", "message": str(exc)})
+        for pat in secret_patterns:
+            if pat in content:
+                findings.append({"path": path, "kind": "potential-secret", "message": f"Matched token prefix {pat}"})
+    return findings

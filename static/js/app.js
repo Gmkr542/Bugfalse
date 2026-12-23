@@ -2808,3 +2808,102 @@ const BF_FRONTEND_V9 = {
   theme: 'elevated-dark-studio',
   features: ['glass-topbar', 'pill-studio-tabs', 'elevated-cards', 'cache-busted-assets'],
 };
+
+// ── BugFalse Studio v13 Audit Completion Module ──
+const BF_AUDIT_V13 = {
+  version: '13.0.0',
+  indexedDbPrimary: true,
+  checkpointStackLimit: 12,
+  corpusGuardRepos: ['arjun939201/telvel', 'telvel'],
+};
+
+function pushFileCheckpoint(fileRecord, label = 'edit') {
+  if (!fileRecord) return;
+  if (!Array.isArray(fileRecord.checkpoints)) fileRecord.checkpoints = [];
+  const snap = {
+    id: `cp_${Date.now()}_${fileRecord.checkpoints.length + 1}`,
+    label,
+    content: fileRecord.content,
+    timestamp: new Date().toISOString(),
+  };
+  const last = fileRecord.checkpoints[fileRecord.checkpoints.length - 1];
+  if (!last || last.content !== snap.content) {
+    fileRecord.checkpoints.push(snap);
+    if (fileRecord.checkpoints.length > BF_AUDIT_V13.checkpointStackLimit) {
+      fileRecord.checkpoints = fileRecord.checkpoints.slice(-BF_AUDIT_V13.checkpointStackLimit);
+    }
+  }
+}
+
+async function hydrateProjectRecord(projId, fallbackObj = null) {
+  try {
+    if (typeof BugFalseStorage !== 'undefined' && BugFalseStorage.loadProjectSnapshot) {
+      const idbRec = await BugFalseStorage.loadProjectSnapshot(projId);
+      if (idbRec && idbRec.files) return idbRec;
+    }
+  } catch {
+    // Fallback to provided metadata object
+  }
+  return fallbackObj;
+}
+
+function scanHtmlForAlerts(htmlText, filePath = 'index.html') {
+  const alerts = [];
+  if (!htmlText) return alerts;
+  const attrPattern = new RegExp('(?:src|href)=[\"\x27]([^\"\x27]+)[\"\x27]', 'gi');
+  const srcMatches = [...htmlText.matchAll(attrPattern)];
+  for (const m of srcMatches) {
+    const ref = m[1] || '';
+    if (ref.startsWith('http') || ref.startsWith('#') || ref.startsWith('data:') || ref.startsWith('mailto:')) continue;
+    if (ref.includes('..') || ref.startsWith('/')) {
+      alerts.push({
+        path: filePath,
+        type: 'asset-path',
+        severity: 'medium',
+        summary: `Check relative asset reference: ${ref}`,
+      });
+    }
+  }
+  const fixedMatches = htmlText.match(/position\s*:\s*fixed/gi) || [];
+  if (fixedMatches.length > 2) {
+    alerts.push({
+      path: filePath,
+      type: 'dom-overlap-risk',
+      severity: 'medium',
+      summary: `Multiple fixed-position elements (${fixedMatches.length}) detected; verify no overlap.`,
+    });
+  }
+  return alerts;
+}
+
+function isCorpusRepoProtected(repoLabel = '', forceOverride = false) {
+  if (forceOverride) return false;
+  const norm = String(repoLabel || '').toLowerCase();
+  return BF_AUDIT_V13.corpusGuardRepos.some((r) => norm.includes(r));
+}
+
+function approveAlertHunk(alertItem, applyFn) {
+  if (!alertItem || typeof applyFn !== 'function') return false;
+  applyFn(alertItem);
+  alertItem.status = 'approved';
+  alertItem.resolvedAt = new Date().toISOString();
+  return true;
+}
+
+function getStorageQuotaReport() {
+  let localBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = localStorage.getItem(k) || '';
+      localBytes += (k.length + v.length) * 2;
+    }
+  } catch {
+    localBytes = 0;
+  }
+  return {
+    localStorageApproxKB: Math.round(localBytes / 1024),
+    indexedDbEnabled: typeof indexedDB !== 'undefined',
+    version: BF_AUDIT_V13.version,
+  };
+}

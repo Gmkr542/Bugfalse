@@ -1,22 +1,11 @@
-# BugFalse Studio — Cumulative Project Stages (1–4)
+# BugFalse Studio — Cumulative Project Stages (1–4 + v13 Audit Closure)
 
-- **Bundle:** `bugfalse-studio-v12.zip`
+- **Bundle:** `Bugfalse-main-complete.zip`
 - **Primary files:** `templates/index.html`, `static/css/styles.css`, `static/js/app.js`
-- **Quarantined legacy candidates:** `static/app.js`, `static/js/chatbot.js`, `frontend.js`, `frontend-inline.js`, `static/styles.css`
+- **Quarantined under `_quarantine_legacy/`:** `static/app.js`, `static/js/chatbot.js`, `static/styles.css`, `static/js/css/styles.css`, `frontend.js`, `frontend-inline.js`
 
-## Stage 1 (Baseline)
-- Clean first-scene header (`BugFalse` + AI status), with tool menus and path switcher revealed once a project loads
-- Overview & Architecture as default post-load view with no AI Terminal; terminal restricted to Code Editor
-- Left-nav History & Alerts replacing standalone Diff Viewer, deduplicated project list, Changed file dropdown, click-to-open sub-notifications, Web View & Code Editor tabs (PREVIOUS / UPDATED in History; CURRENT / PROPOSED in Alerts)
-- Explicit-only ZIP export modal, load-time auto-fix scoped away from README.md, local undo/revert/discard handling
-
-## Stage 2 (Persistence & Telemetry)
-- IndexedDB backing (`BugFalseStorage`) alongside `localStorage` metadata
-- Explicit per-file 429/skip reporting guidance
-
-## Stage 3 (Protected Transforms & Manifests)
-- Protected-region transform prompt helper (`buildProtectedTransformPrompt`)
-- Change manifest helper (`buildChangesManifest`) for auditable exports
-
-## Stage 4 (Single-Bundle Hygiene & Smoke Checks)
-- Consolidated stage manifest (`BF_STUDIO_STAGES`) and smoke check helper (`runStudioSmokeChecks`)
+## Completed Upgrades
+- **Stage 1 (Baseline):** Clean first-scene header, Overview & Architecture default, Code Editor-scoped terminal, History & Alerts workspace, explicit-only ZIP export, scoped auto-fix, local undo/revert/discard.
+- **Stage 2 (Persistence & Telemetry):** IndexedDB snapshot backing (`BugFalseStorage`), `hydrateProjectRecord`, `getStorageQuotaReport`, explicit per-file 429/skip reporting.
+- **Stage 3 (Protected Transforms & Alerts):** `buildProtectedTransformPrompt`, `buildChangesManifest`, `scanHtmlForAlerts`, `approveAlertHunk`, `pushFileCheckpoint` multi-step checkpoints.
+- **Stage 4 & v13 Hygiene:** Legacy file quarantine, `isCorpusRepoProtected` push guard, pre-LLM deterministic gate in `routes/debug.py`, CI smoke check in `.github/workflows/cl.yml`.
