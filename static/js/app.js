@@ -497,8 +497,7 @@ print(calculate_total([]))
         renderTabsAndFiles();
         refreshPreview();
         $('undoAiBtn').classList.remove('hidden');
-        logTerminal(`✔ Applied AI ${mode} to ${f.name}.
-${data.analysis || ''}`, 'ai');
+        logTerminal(`✔ Applied AI ${mode} to ${f.name}.\n${data.analysis || ''}`, 'ai');
       } else {
         logTerminal(`✔ AI ${mode}: ${data.analysis || 'No changes required.'}`, 'ai');
       }
@@ -595,12 +594,9 @@ ${data.analysis || ''}`, 'ai');
         refreshPreview();
         $('undoAiBtn').classList.remove('hidden');
         logTerminal(
-          `Updated ${updates.length} file(s) across repository:
-` +
-            updates.map(([p]) => `  ✔ ${p}`).join('
-') +
-            `
-Use 'Undo AI Edit' to revert all repo changes or File -> Commit & Push to GitHub to publish.`,
+          `Updated ${updates.length} file(s) across repository:\n` +
+            updates.map(([p]) => `  ✔ ${p}`).join('\n') +
+            `\nUse 'Undo AI Edit' to revert all repo changes or File -> Commit & Push to GitHub to publish.`,
           'ai'
         );
       } else if (mode === 'update') {
@@ -645,8 +641,7 @@ Use 'Undo AI Edit' to revert all repo changes or File -> Commit & Push to GitHub
 
       if (!data.ok && state.autoFix) {
         logTerminal('Auto-Fix is ON — sending runtime error to AI...', 'ai');
-        await runAiAction('fix', `Fix this execution error:
-${data.stderr || ''}`);
+        await runAiAction('fix', `Fix this execution error:\n${data.stderr || ''}`);
       }
     } catch (err) {
       logTerminal(err?.message || String(err), 'err');
