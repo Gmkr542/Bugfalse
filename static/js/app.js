@@ -1774,6 +1774,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       state.suppressChange = false;
       state.editor.focus();
     }
+    renderEditorDiffSplit(f);
     renderTabsAndFiles();
     updateLayoutState();
     scheduleAutoFetchContext();
@@ -1803,6 +1804,14 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     persistCurrentProject();
   }
 
+  function renderEditorDiffSplit(fileObj) {
+    const f = fileObj || current();
+    if (!f) return;
+    const d = computeLineDiff(f.original ?? f.content, f.content);
+    if ($('editorDiffBeforePre')) $('editorDiffBeforePre').innerHTML = d.origHtml;
+    if ($('editorDiffAfterPre')) $('editorDiffAfterPre').innerHTML = d.modHtml;
+  }
+
   function syncEditor() {
     const f = current();
     if (!f || !state.editor) return;
@@ -1811,6 +1820,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if (typeof pushFileCheckpoint === 'function') pushFileCheckpoint(f, 'edit');
       f.content = val;
       f.dirty = val !== f.original;
+      renderEditorDiffSplit(f);
       renderTabsAndFiles();
       persistCurrentProject();
     }
@@ -2730,6 +2740,18 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
     if ($('backToPmBtn')) $('backToPmBtn').onclick = () => closeActionDestinationWindow();
+    if ($('webViewBackBtn')) $('webViewBackBtn').onclick = () => setStudioView('architecture');
+    if ($('editorBackBtn')) $('editorBackBtn').onclick = () => setStudioView('architecture');
+    if ($('toggleEditorDiffBtn')) {
+      $('toggleEditorDiffBtn').onclick = () => {
+        const pane = $('editorDiffSplitPane');
+        if (!pane) return;
+        const hidden = pane.classList.toggle('hidden');
+        $('toggleEditorDiffBtn').classList.toggle('active', !hidden);
+        renderEditorDiffSplit();
+        requestAnimationFrame(() => state.editor?.layout());
+      };
+    }
     if ($('actionDestRunBtn')) $('actionDestRunBtn').onclick = () => runActionDestinationJob();
     if ($('actionDestApplyBtn')) $('actionDestApplyBtn').onclick = () => applyActionDestinationChanges();
     if ($('actionDestUndoBtn')) {

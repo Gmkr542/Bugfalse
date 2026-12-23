@@ -1885,3 +1885,56 @@ html, body { font-size: 13.5px; }
 .diff-code-pre {
   scrollbar-gutter: stable;
 }
+
+/* v27: 50% modal scale-up (all dialogs) + Editor stage bar & diff viewer split */
+.modal-card {
+  width: min(750px, 94vw);
+  padding: 27px;
+  border-radius: 21px;
+}
+.modal-head {
+  font-size: 19.5px;
+  margin-bottom: 15px;
+}
+.modal-card .field {
+  font-size: 16.5px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.modal-card .field input,
+.modal-card .field textarea {
+  padding: 11px 14px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.modal-card .btn {
+  height: 54px;
+  padding: 0 24px;
+  font-size: 18px;
+  border-radius: 9px;
+}
+.editor-split {
+  flex-direction: column;
+}
+.editor-stage-bar {
+  height: 38px;
+  flex: none;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.editor-stage-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.editor-diff-split {
+  flex: 0 0 42%;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}

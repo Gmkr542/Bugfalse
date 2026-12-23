@@ -359,10 +359,12 @@
         <div id="webViewPane" class="studio-view-pane webview-stage hidden">
           <div class="webview-toolbar">
             <div class="webview-left">
+              <button type="button" id="webViewBackBtn" class="btn small">← Back</button>
               <strong>Live Web Preview</strong>
               <span id="webViewEntryLabel" class="term-sub">index.html</span>
             </div>
             <div class="webview-viewports">
+              <button type="button" class="vp-btn" data-studio-view="editor">Code Editor</button>
               <button type="button" class="vp-btn active" data-viewport="100%">Desktop</button>
               <button type="button" class="vp-btn" data-viewport="768px">Tablet</button>
               <button type="button" class="vp-btn" data-viewport="390px">Mobile</button>
@@ -374,8 +376,14 @@
           </div>
         </div>
 
-        <!-- View 3: Code Editor + Optional Split Preview -->
+        <!-- View 3: Code Editor + Diff Viewer Split + Back -->
         <div id="editorSplitView" class="editor-split">
+          <div class="editor-stage-bar">
+            <button type="button" id="editorBackBtn" class="btn small">← Back</button>
+            <strong>Code Editor</strong>
+            <button type="button" id="toggleEditorDiffBtn" class="vp-btn active">Diff Split</button>
+          </div>
+          <div class="editor-stage-body">
           <div class="monaco-wrap">
             <div id="monaco" class="monaco"></div>
 
@@ -403,6 +411,20 @@
             </div>
           </div>
 
+          <!-- Embedded Diff Viewer Split Section -->
+          <div id="editorDiffSplitPane" class="editor-diff-split">
+            <div class="diff-body-wrap">
+              <div class="diff-col">
+                <div class="diff-col-head"><span>BEFORE</span></div>
+                <pre id="editorDiffBeforePre" class="diff-code-pre"></pre>
+              </div>
+              <div class="diff-col">
+                <div class="diff-col-head"><span>AFTER</span></div>
+                <pre id="editorDiffAfterPre" class="diff-code-pre"></pre>
+              </div>
+            </div>
+          </div>
+
           <!-- Optional Live Preview Pane for Web Files -->
           <div id="previewPane" class="preview-pane hidden">
             <div class="preview-bar">
@@ -410,6 +432,7 @@
               <button id="refreshPreviewBtn" type="button">↻</button>
             </div>
             <iframe id="previewFrame" title="Live Web Preview" sandbox="allow-scripts"></iframe>
+          </div>
           </div>
         </div>
 
