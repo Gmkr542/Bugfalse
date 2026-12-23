@@ -169,64 +169,110 @@
       <section class="editor-column">
         <div id="tabsStrip" class="tabs-strip hidden"></div>
 
-        <!-- View 1: Overview & Architecture (Default first view after repo upload/import) -->
+        <!-- View 1: Phone-Manager Style Project Care & Architecture Overview -->
         <div id="architectureView" class="studio-view-pane hidden">
           <div class="arch-container">
-            <div class="arch-hero">
-              <div>
-                <div class="arch-kicker">PROJECT ARCHITECTURE &amp; STUDIO OVERVIEW</div>
+            <!-- Hero Health Score Ring Card -->
+            <div id="pmHeroCard" class="pm-hero-card">
+              <div class="pm-ring-box" aria-label="Project Health Score">
+                <svg class="pm-ring-svg" viewBox="0 0 120 120">
+                  <circle class="pm-ring-track" cx="60" cy="60" r="50"></circle>
+                  <circle id="pmHealthArc" class="pm-ring-fill" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="31.4"></circle>
+                </svg>
+                <div class="pm-ring-center">
+                  <span id="pmHealthScore" class="pm-score-num">90</span>
+                  <span id="pmHealthLabel" class="pm-score-tag">HEALTHY</span>
+                </div>
+              </div>
+
+              <div class="pm-hero-info">
+                <div class="pm-status-row">
+                  <span id="pmScanStatePill" class="pm-state-pill">● Ready &amp; Protected</span>
+                  <span id="pmStackPill" class="pm-meta-pill">WORKSPACE</span>
+                </div>
                 <h2 id="archProjectTitle" class="arch-title">Workspace Project</h2>
                 <p id="archProjectSummary" class="arch-summary">Analyzing repository structure, entry points, and module dependencies...</p>
-              </div>
-              <div class="arch-hero-actions">
-                <button type="button" class="btn primary" data-studio-view="webview">Open Web View</button>
-                <button type="button" class="btn" data-studio-view="editor">Open Code Editor</button>
-                <button type="button" class="btn" data-studio-view="diff">Inspect Diffs</button>
+
+                <!-- Live Scan Progress Bar (animates during Boost / Scan) -->
+                <div id="pmProgressWrap" class="pm-progress-wrap hidden">
+                  <div class="pm-progress-top">
+                    <span id="pmProgressStep">Scanning modules...</span>
+                    <span id="pmProgressPct">0%</span>
+                  </div>
+                  <div class="pm-progress-bar"><div id="pmProgressFill" class="pm-progress-fill" style="width:0%"></div></div>
+                </div>
+
+                <div class="pm-hero-cta-row">
+                  <button type="button" id="pmOptimizeNowBtn" class="pm-boost-btn" data-cmd="run-autopilot">
+                    <span class="boost-bolt">⚡</span>
+                    <span>Optimize &amp; Boost Now</span>
+                  </button>
+                  <button type="button" class="btn" data-studio-view="webview">Web View</button>
+                  <button type="button" class="btn" data-studio-view="editor">Code Editor</button>
+                  <button type="button" class="btn" data-studio-view="diff">Diff Viewer</button>
+                </div>
               </div>
             </div>
 
+            <!-- 4-Tile Phone Manager Diagnostic Grid -->
+            <div class="pm-tiles-grid">
+              <button type="button" class="pm-tile" data-repo-ai="fix">
+                <div class="pm-tile-top">
+                  <span class="pm-tile-icon cyan">🛡</span>
+                  <span id="pmTileFixStatus" class="pm-tile-badge good">Auto-Protected</span>
+                </div>
+                <strong>Bug Scan &amp; Repair</strong>
+                <span>Deep sweep for syntax errors, broken imports &amp; runtime edge cases</span>
+              </button>
+
+              <button type="button" class="pm-tile" data-repo-ai="improve">
+                <div class="pm-tile-top">
+                  <span class="pm-tile-icon green">⚡</span>
+                  <span id="pmTileBoostStatus" class="pm-tile-badge">Ready to Boost</span>
+                </div>
+                <strong>Code Boost &amp; Cleanup</strong>
+                <span>Optimize performance, strip dead code &amp; streamline module logic</span>
+              </button>
+
+              <button type="button" class="pm-tile" data-repo-ai="security">
+                <div class="pm-tile-top">
+                  <span class="pm-tile-icon violet">🔒</span>
+                  <span id="pmTileSecStatus" class="pm-tile-badge">Audit Ready</span>
+                </div>
+                <strong>Security &amp; Key Shield</strong>
+                <span>Check exposed credentials, unsafe DOM injection &amp; input guards</span>
+              </button>
+
+              <button type="button" class="pm-tile" data-repo-ai="transform">
+                <div class="pm-tile-top">
+                  <span class="pm-tile-icon amber">✦</span>
+                  <span id="pmTileUiStatus" class="pm-tile-badge">Upgrade Available</span>
+                </div>
+                <strong>UI/UX &amp; Design Polish</strong>
+                <span>Elevate responsive layout, typography, accessibility &amp; visual polish</span>
+              </button>
+            </div>
+
+            <!-- Clean Compact Metrics Strip -->
             <div id="archMetricsGrid" class="arch-metrics-grid"></div>
 
+            <!-- Organized Entry Points & Folder Architecture -->
             <div class="arch-two-col">
               <div class="arch-card">
                 <div class="arch-card-head">
-                  <strong>Entry Points &amp; Key Modules</strong>
-                  <button type="button" id="refreshArchBtn" class="btn small">Refresh AI Overview</button>
+                  <strong>Core Entry Points</strong>
+                  <button type="button" id="refreshArchBtn" class="btn small">Deep Scan Overview</button>
                 </div>
                 <div id="archEntryList" class="arch-list"></div>
               </div>
 
               <div class="arch-card">
                 <div class="arch-card-head">
-                  <strong>Studio Quick Actions</strong>
+                  <strong>Organized Folder Map</strong>
+                  <span id="archFolderStats" class="term-sub"></span>
                 </div>
-                <div class="arch-action-grid">
-                  <button type="button" class="arch-action-tile" data-repo-ai="fix">
-                    <strong>Auto-Fix All Project Bugs</strong>
-                    <span>Scan cross-file syntax, broken imports &amp; runtime edge cases</span>
-                  </button>
-                  <button type="button" class="arch-action-tile" data-repo-ai="transform">
-                    <strong>World-Class UI/UX Transformation</strong>
-                    <span>Upgrade design system, responsiveness, validation &amp; error handling</span>
-                  </button>
-                  <button type="button" class="arch-action-tile" data-cmd="run-autopilot">
-                    <strong>Full Hands-Free Autopilot</strong>
-                    <span>Chain Bug Fixer → UI/UX Designer → Performance Optimizer</span>
-                  </button>
-                  <button type="button" class="arch-action-tile" data-cmd="download-zip">
-                    <strong>Download Project / Updates ZIP</strong>
-                    <span>Export complete repository or only AI-modified files</span>
-                  </button>
-                </div>
+                <div id="archTreeMap" class="pm-folder-groups"></div>
               </div>
-            </div>
-
-            <div class="arch-card">
-              <div class="arch-card-head">
-                <strong>Repository Structure Map</strong>
-                <span id="archFolderStats" class="term-sub"></span>
-              </div>
-              <div id="archTreeMap" class="arch-tree-map"></div>
             </div>
           </div>
         </div>
@@ -255,14 +301,30 @@
           <div class="monaco-wrap">
             <div id="monaco" class="monaco"></div>
 
-            <!-- Initial Workspace Prompt -->
+            <!-- Initial Workspace Prompt (Clean Phone-Manager Style Launch Hub) -->
             <div id="emptyOverlay" class="empty-overlay">
-              <h2>BugFalse AI Project Workspace</h2>
-              <p>Create a new project from an idea, import a GitHub repository, and inspect Architecture, Web View, Code Editor, and Diffs.</p>
-              <div class="start-actions">
-                <button id="startNewProjectBtn" class="btn primary" type="button">Create Project with AI</button>
-                <button id="startGithubBtn" class="btn" type="button">Import GitHub Repo (Auto-Fix)</button>
-                <button id="startImportBtn" class="btn" type="button">Import Local Files (Auto-Fix)</button>
+              <div class="pm-launch-wrap">
+                <div class="pm-launch-badge">AUTONOMOUS PROJECT CARE &amp; STUDIO</div>
+                <h2>BugFalse Project Manager</h2>
+                <p>One-tap health scan, automatic bug repair, code boost, and UI/UX polish for any repository.</p>
+                <div class="pm-launch-grid">
+                  <button id="startNewProjectBtn" class="pm-launch-card primary-card" type="button">
+                    <span class="pm-card-icon cyan">✦</span>
+                    <strong>Create Project with AI</strong>
+                    <span>Generate a clean, structured app from an idea prompt</span>
+                  </button>
+                  <button id="startGithubBtn" class="pm-launch-card" type="button">
+                    <span class="pm-card-icon green">⇄</span>
+                    <strong>Import GitHub Repo</strong>
+                    <span>Load any repo URL with automatic health scan &amp; bug fix</span>
+                  </button>
+                  <button id="startImportBtn" class="pm-launch-card" type="button">
+                    <span class="pm-card-icon violet">▤</span>
+                    <strong>Import Local Files</strong>
+                    <span>Upload project files or folders for instant diagnostics</span>
+                  </button>
+                </div>
+                <div id="recentProjectsStrip" class="pm-recent-strip hidden"></div>
               </div>
             </div>
           </div>
@@ -321,6 +383,7 @@
             </div>
             <div class="terminal-actions">
               <button id="undoAiBtn" class="btn small hidden" type="button">Undo AI Edit</button>
+              <button id="collapseTermBtn" type="button" title="Minimize / Expand Activity Log">▾</button>
               <button id="clearTermBtn" type="button" title="Clear">Clear</button>
               <button id="closeTermBtn" type="button" title="Close">×</button>
             </div>

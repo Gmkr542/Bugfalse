@@ -245,8 +245,9 @@ print(calculate_total([]))
     showTerminal();
     logTerminal(`⚡ Hands-Free Studio: Auto-scanning ${sourceLabel} (${state.files.size} files) for bugs & broken imports...`, 'ai');
 
-    // Step 1: Automatically fix all project bugs right after loading
+    setPhoneManagerProgress(true, 'Auto-scanning & repairing project bugs...', 45);
     await runRepoAction('fix', `Automatically audit and fix cross-file bugs, syntax issues, broken imports, and runtime edge cases in ${sourceLabel}.`);
+    setPhoneManagerProgress(false, 'Scan Complete', 100);
 
     // Step 2: Analyze project contextually & propose tailored upgrade dialog box
     await proposeContextualProjectUpgrade(sourceLabel);
@@ -386,10 +387,14 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       return;
     }
 
-    logTerminal('⚡ Studio Autopilot: Step 1/3 (Bug Fixer) → Step 2/3 (Designer) → Step 3/3 (Optimizer)...', 'ai');
+    logTerminal('⚡ Project Boost: Step 1/3 (Bug Scan & Repair) → Step 2/3 (UI/UX Polish) → Step 3/3 (Code Boost)...', 'ai');
+    setPhoneManagerProgress(true, '1/3 Scanning & repairing bugs...', 24);
     await runRepoAction('fix', customGoal || 'Fix cross-file bugs, broken imports, syntax errors, and edge cases.');
+    setPhoneManagerProgress(true, '2/3 Applying UI/UX & design polish...', 62);
     await runRepoAction('transform', customGoal || 'Elevate UI/UX polish, responsive design, modularity, and error handling.');
+    setPhoneManagerProgress(true, '3/3 Boosting speed & cleaning code...', 90);
     await runRepoAction('improve', 'Optimize runtime performance, remove dead code, and strengthen structure.');
+    setPhoneManagerProgress(false, 'Optimization Complete', 100);
     openDownloadZipModal();
   }
 
@@ -446,6 +451,39 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     badge.classList.toggle('hidden', modified.length === 0);
   }
 
+  function setPhoneManagerProgress(active, stepText = '', pct = 0) {
+    const hero = $('pmHeroCard');
+    const wrap = $('pmProgressWrap');
+    const btn = $('pmOptimizeNowBtn');
+    if (hero) hero.classList.toggle('scanning', Boolean(active));
+    if (wrap) wrap.classList.toggle('hidden', !active);
+    if (btn) btn.disabled = Boolean(active);
+    if ($('pmProgressStep') && stepText) $('pmProgressStep').textContent = stepText;
+    if ($('pmProgressPct')) $('pmProgressPct').textContent = `${Math.min(100, Math.max(0, Math.round(pct)))}%`;
+    if ($('pmProgressFill')) $('pmProgressFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  }
+
+  function renderRecentProjectsStrip() {
+    const strip = $('recentProjectsStrip');
+    if (!strip) return;
+    const store = readSavedProjects();
+    const recent = Object.values(store)
+      .filter((p) => Object.keys(p.files || {}).length > 0)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+      .slice(0, 4);
+    if (!recent.length) {
+      strip.classList.add('hidden');
+      return;
+    }
+    strip.classList.remove('hidden');
+    strip.innerHTML = recent.map((p) => {
+      const cnt = Object.keys(p.files || {}).length;
+      return `<button type="button" class="pm-recent-chip" data-load-proj="${esc(p.id)}">` +
+        `<span>◷</span><strong>${esc(p.name)}</strong><span>(${cnt})</span>` +
+        `</button>`;
+    }).join('');
+  }
+
   function renderArchitectureView() {
     if (!state.files.size) return;
     const allFiles = [...state.files.values()];
@@ -460,19 +498,49 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       .map(([l]) => l.toUpperCase())
       .join(' · ') || 'TEXT';
 
+    const issuePenalty = Math.min(24, (state.archOverviewData?.issues?.length || 0) * 6);
+    const boostBonus = modifiedFiles.length > 0 ? Math.min(11, 6 + modifiedFiles.length * 2) : 0;
+    const score = Math.max(62, Math.min(99, 88 - issuePenalty + boostBonus));
+    const circumference = 314.16;
+    const offset = circumference - (score / 100) * circumference;
+
+    if ($('pmHealthScore')) $('pmHealthScore').textContent = String(score);
+    if ($('pmHealthLabel')) $('pmHealthLabel').textContent = score >= 92 ? 'OPTIMAL' : (score >= 80 ? 'HEALTHY' : 'NEEDS CARE');
+    const arc = $('pmHealthArc');
+    if (arc) {
+      arc.style.strokeDashoffset = offset.toFixed(2);
+      arc.classList.toggle('warn', score < 85 && score >= 72);
+      arc.classList.toggle('bad', score < 72);
+    }
+    if ($('pmScanStatePill')) {
+      $('pmScanStatePill').textContent = modifiedFiles.length
+        ? `● Boosted (${modifiedFiles.length} file${modifiedFiles.length === 1 ? '' : 's'} upgraded)`
+        : '● Auto-Scan Protected';
+    }
+    if ($('pmStackPill')) $('pmStackPill').textContent = topLangs;
+
+    if ($('pmTileFixStatus')) {
+      $('pmTileFixStatus').textContent = modifiedFiles.length ? `${modifiedFiles.length} Repaired` : 'Clean';
+      $('pmTileFixStatus').className = 'pm-tile-badge good';
+    }
+    if ($('pmTileBoostStatus')) {
+      $('pmTileBoostStatus').textContent = modifiedFiles.length ? 'Boosted' : 'Ready to Boost';
+      $('pmTileBoostStatus').className = modifiedFiles.length ? 'pm-tile-badge good' : 'pm-tile-badge';
+    }
+
     $('archProjectTitle').textContent = state.lastRepo?.label || state.projectName || 'Workspace Project';
     if (state.archOverviewData?.summary) {
       $('archProjectSummary').textContent = state.archOverviewData.summary;
     } else {
       $('archProjectSummary').textContent =
-        `Loaded ${allFiles.length} file(s) across ${folders.size} folder(s). Use the tabs above to switch between Architecture, Web View, Code Editor, and Diff Viewer.`;
+        `${allFiles.length} files organized across ${folders.size} module folders. Tap "Optimize & Boost Now" for a full automated repair, design polish, and performance pass.`;
     }
 
     $('archMetricsGrid').innerHTML = [
-      { label: 'Total Files', val: allFiles.length },
-      { label: 'Folders', val: folders.size },
-      { label: 'Modified Files', val: modifiedFiles.length },
-      { label: 'Primary Stack', val: topLangs },
+      { label: 'Managed Files', val: allFiles.length },
+      { label: 'Module Folders', val: folders.size },
+      { label: 'Upgraded Files', val: modifiedFiles.length },
+      { label: 'Detected Stack', val: topLangs },
     ].map((m) =>
       `<div class="arch-metric-card"><div class="m-label">${esc(m.label)}</div><div class="m-val">${esc(m.val)}</div></div>`
     ).join('');
@@ -484,22 +552,34 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       : entryFiles.map((f) =>
           `<div class="arch-list-item">` +
           `<span><strong>${esc(f.name)}</strong> <small style="color:var(--faint)">(${esc(f.language)})</small></span>` +
-          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Open</button>` +
+          `<button type="button" class="btn small" data-open-in-editor="${esc(f.name)}">Inspect</button>` +
           `</div>`
         );
 
     $('archEntryList').innerHTML = archItems.length
       ? archItems.join('')
-      : '<div class="arch-list-item"><span>No standard entry points detected. Click "Refresh AI Overview" for deep architecture mapping.</span></div>';
+      : '<div class="arch-list-item"><span>Tap "Deep Scan Overview" to map module entry points.</span></div>';
 
-    $('archFolderStats').textContent = `${allFiles.length} files • ${modifiedFiles.length} modified`;
-    $('archTreeMap').innerHTML = allFiles
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((f) =>
-        `<div class="arch-file-chip ${f.dirty ? 'modified' : ''}" data-open-in-editor="${esc(f.name)}" title="Click to open in Code Editor">` +
-        `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</span>` +
-        `<span>${f.dirty ? 'MOD' : esc(f.language)}</span>` +
-        `</div>`
+    const grouped = new Map();
+    allFiles.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => {
+      const dir = folderOf(f.name);
+      if (!grouped.has(dir)) grouped.set(dir, []);
+      grouped.get(dir).push(f);
+    });
+
+    $('archFolderStats').textContent = `${folders.size} folders • ${allFiles.length} files`;
+    $('archTreeMap').innerHTML = [...grouped.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([dir, list]) =>
+        `<div class="pm-folder-group">` +
+        `<div class="pm-folder-group-head"><span>📁 ${esc(dir)}</span><span>${list.length}</span></div>` +
+        `<div class="pm-folder-files">` +
+        list.map((f) =>
+          `<button type="button" class="pm-file-pill ${f.dirty ? 'modified' : ''}" data-open-in-editor="${esc(f.name)}" title="${esc(f.name)}">` +
+          `${esc(f.name.split('/').pop())}${f.dirty ? ' •' : ''}` +
+          `</button>`
+        ).join('') +
+        `</div></div>`
       ).join('');
   }
 
@@ -1490,6 +1570,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   function init() {
     document.body.classList.toggle('light', state.theme === 'light');
     updateHandsFreeUi();
+    renderRecentProjectsStrip();
     refreshAiAvailability();
 
     if ($('folderNavBtn')) {
@@ -1815,6 +1896,14 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     };
 
     // Terminal Controls
+    if ($('collapseTermBtn')) {
+      $('collapseTermBtn').onclick = () => {
+        const drawer = $('aiTerminalDrawer');
+        const minimized = drawer.classList.toggle('minimized');
+        $('collapseTermBtn').textContent = minimized ? '▴' : '▾';
+        requestAnimationFrame(() => state.editor?.layout());
+      };
+    }
     $('clearTermBtn').onclick = () => { $('terminalLog').innerHTML = ''; };
     $('closeTermBtn').onclick = () => { $('aiTerminalDrawer').classList.add('hidden'); requestAnimationFrame(() => state.editor?.layout()); };
     $('terminalInput').oninput = (e) => updateAutocomplete(e.target.value);

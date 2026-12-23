@@ -792,3 +792,365 @@ button { border: 0; background: transparent; cursor: pointer; }
   background: rgba(85, 209, 135, 0.14);
   color: #b4f5cc;
 }
+
+
+/* ── Phone Manager / Device Care Smooth Visual System ── */
+.pm-launch-wrap {
+  max-width: 780px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pm-launch-badge {
+  font: 700 10px var(--mono);
+  letter-spacing: 0.1em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(85, 209, 135, 0.12);
+  border: 1px solid rgba(85, 209, 135, 0.32);
+  color: var(--good);
+  margin-bottom: 12px;
+}
+.pm-launch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: 100%;
+  margin-top: 6px;
+}
+@media (max-width: 720px) {
+  .pm-launch-grid { grid-template-columns: 1fr; }
+}
+.pm-launch-card {
+  text-align: left;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.pm-launch-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.pm-launch-card.primary-card {
+  background: linear-gradient(160deg, rgba(138, 180, 255, 0.12), var(--surface) 65%);
+  border-color: rgba(138, 180, 255, 0.38);
+}
+.pm-launch-card strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.pm-launch-card span:last-child {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.pm-card-icon, .pm-tile-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.pm-card-icon.cyan, .pm-tile-icon.cyan { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+.pm-card-icon.green, .pm-tile-icon.green { background: rgba(85, 209, 135, 0.16); color: #55d187; }
+.pm-card-icon.violet, .pm-tile-icon.violet { background: rgba(167, 139, 250, 0.16); color: #a78bfa; }
+.pm-tile-icon.amber { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+
+.pm-recent-strip {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pm-recent-chip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.pm-recent-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Phone Manager Hero Card & Circular Score Ring */
+.pm-hero-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--surface) 0%, var(--surface2) 100%);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.pm-hero-card.scanning::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(85, 209, 135, 0.12), transparent);
+  animation: pmRadarSweep 1.6s linear infinite;
+  pointer-events: none;
+}
+@keyframes pmRadarSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.pm-ring-box {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  flex: none;
+}
+.pm-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.pm-ring-track {
+  fill: none;
+  stroke: var(--surface3);
+  stroke-width: 9;
+}
+.pm-ring-fill {
+  fill: none;
+  stroke: var(--good);
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.35s ease;
+}
+.pm-ring-fill.warn { stroke: var(--warn); }
+.pm-ring-fill.bad { stroke: var(--bad); }
+.pm-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.pm-score-num {
+  font: 800 28px var(--sans);
+  letter-spacing: -0.03em;
+  color: var(--text);
+  line-height: 1;
+}
+.pm-score-tag {
+  font: 700 9px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--good);
+  margin-top: 4px;
+}
+.pm-hero-info {
+  flex: 1;
+  min-width: 240px;
+}
+.pm-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.pm-state-pill {
+  font: 600 10.5px var(--sans);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(85, 209, 135, 0.14);
+  color: var(--good);
+  border: 1px solid rgba(85, 209, 135, 0.3);
+}
+.pm-meta-pill {
+  font: 600 10px var(--mono);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface3);
+  color: var(--muted);
+}
+.pm-progress-wrap {
+  margin: 10px 0 2px;
+  max-width: 440px;
+}
+.pm-progress-top {
+  display: flex;
+  justify-content: space-between;
+  font: 11px var(--mono);
+  color: var(--good);
+  margin-bottom: 4px;
+}
+.pm-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface3);
+  overflow: hidden;
+}
+.pm-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #55d187);
+  transition: width 0.35s ease;
+}
+.pm-hero-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.pm-boost-btn {
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #55d187 0%, #38bdf8 100%);
+  color: #06131a;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 6px 20px rgba(85, 209, 135, 0.28);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+.pm-boost-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 8px 26px rgba(85, 209, 135, 0.4);
+}
+.pm-boost-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* 4-Tile Phone Manager Diagnostic Grid */
+.pm-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .pm-tiles-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 520px) {
+  .pm-tiles-grid { grid-template-columns: 1fr; }
+}
+.pm-tile {
+  text-align: left;
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.pm-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: var(--surface2);
+}
+.pm-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.pm-tile-badge {
+  font: 600 10px var(--mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.pm-tile-badge.good {
+  background: rgba(85, 209, 135, 0.12);
+  color: var(--good);
+  border-color: rgba(85, 209, 135, 0.3);
+}
+.pm-tile strong {
+  font-size: 12.5px;
+  color: var(--text);
+}
+.pm-tile span:last-child {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Organized Folder Map Cards */
+.pm-folder-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow: auto;
+}
+.pm-folder-group {
+  border-radius: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+}
+.pm-folder-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 11px var(--mono);
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.pm-folder-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pm-file-pill {
+  font: 11px var(--mono);
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+}
+.pm-file-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.pm-file-pill.modified {
+  border-color: rgba(85, 209, 135, 0.45);
+  color: var(--good);
+}
+
+/* Minimized Activity Log Bar */
+.ai-terminal.minimized {
+  height: 33px !important;
+}
+.ai-terminal.minimized .terminal-log,
+.ai-terminal.minimized .terminal-input-row,
+.ai-terminal.minimized .autocomplete-box {
+  display: none !important;
+}
