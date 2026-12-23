@@ -271,20 +271,32 @@
             <section id="actionDestinationWindow" class="arch-card action-dest-window hidden" aria-live="polite">
               <div class="action-dest-head">
                 <div class="action-dest-left">
-                  <button type="button" id="backToPmBtn" class="btn small">← Back to Project Manager</button>
+                  <button type="button" id="backToPmBtn" class="btn">← Back to Project Manager</button>
                   <strong id="actionDestTitle">Action Window</strong>
                   <span id="actionDestBadge" class="ctx-badge">READY</span>
                 </div>
-                <div class="action-dest-right">
-                  <span id="actionDestTelemetry" class="term-sub">Idle</span>
-                  <button type="button" id="actionDestUndoBtn" class="btn small hidden">Undo Run</button>
-                  <button type="button" id="actionDestApplyBtn" class="btn small primary">Apply to Workspace</button>
+                <div class="action-dest-right" style="position:relative">
+                  <span id="actionDestTelemetry" class="term-sub hidden"></span>
+                  <button type="button" id="destActionMenuBtn" class="btn" aria-haspopup="true">Options ▾</button>
+                  <div id="destActionMenu" class="menu-dropdown dest-action-menu hidden" role="menu">
+                    <button type="button" data-dest-action="fix">Fix Issues</button>
+                    <button type="button" data-dest-action="improve">Improve / Optimize</button>
+                    <button type="button" data-dest-action="transform">UI &amp; Design Polish</button>
+                    <button type="button" data-dest-action="security">Security Review</button>
+                    <button type="button" data-dest-action="worldclass">World-Class Transform</button>
+                    <div class="menu-sep"></div>
+                    <button type="button" data-dest-stack="undo">Undo</button>
+                    <button type="button" data-dest-stack="redo">Redo</button>
+                    <button type="button" data-dest-stack="reset">Reset to Baseline</button>
+                    <button type="button" data-dest-stack="git-revert">Copy Git Revert</button>
+                  </div>
+                  <button type="button" id="actionDestApplyBtn" class="btn primary">Apply to Workspace</button>
                 </div>
               </div>
 
               <div class="action-dest-prompt-bar">
                 <input id="actionDestPromptInput" type="text" placeholder="Optional AI prompt (e.g. keep existing UI copy, guard secrets, optimize loops)...">
-                <button type="button" id="actionDestRunBtn" class="btn small primary">Run / Re-Run</button>
+                <button type="button" id="actionDestRunBtn" class="btn primary">Run / Re-Run</button>
               </div>
 
               <div class="action-dest-presets">
@@ -296,15 +308,19 @@
               <div class="action-dest-tabs" role="tablist">
                 <button type="button" class="vp-btn active" data-dest-tab="webview">Web View</button>
                 <button type="button" class="vp-btn" data-dest-tab="editor">Code Editor</button>
-                <button type="button" class="vp-btn" data-dest-tab="diff">Diff Viewer</button>
-                <span id="actionDestDiffStats" class="ctx-badge" style="margin-left:auto">+0 / -0</span>
+                <div class="action-dest-stepper" style="margin-left:auto">
+                  <button type="button" id="destPrevFileBtn" class="vp-btn" title="Previous file">‹</button>
+                  <span id="destFileCounter" class="term-sub">0 / 0</span>
+                  <button type="button" id="destNextFileBtn" class="vp-btn" title="Next file">›</button>
+                  <span id="actionDestDiffStats" class="ctx-badge">+0 / -0</span>
+                </div>
               </div>
 
-              <div id="actionDestLog" class="work-gen-log" style="margin-bottom:8px">Select Run / Re-Run or apply a prompt to generate proposed changes.</div>
+              <div id="actionDestLog" class="work-gen-log hidden"></div>
 
               <!-- Sub-view 1: Web View (Current vs Proposed) -->
               <div id="destWebPane" class="history-subpane">
-                <div class="diff-body-wrap" style="min-height:280px">
+                <div class="diff-body-wrap" style="min-height:460px">
                   <div class="diff-col">
                     <div class="diff-col-head"><span>CURRENT</span><span class="diff-tag-orig">Current</span></div>
                     <iframe id="destCurrWebFrame" class="diff-web-frame" title="Current Web View" sandbox="allow-scripts"></iframe>
@@ -316,18 +332,14 @@
                 </div>
               </div>
 
-              <!-- Sub-view 2: Code Editor -->
+              <!-- Sub-view 2: Code Editor (with embedded BEFORE/AFTER Diff Viewer) -->
               <div id="destEditorPane" class="history-subpane hidden">
                 <div class="action-dest-filebar">
                   <label for="destFileSelect" class="history-changes-label">File:</label>
                   <select id="destFileSelect" class="studio-role-select"></select>
                 </div>
-                <textarea id="destCodeTextarea" class="hist-code-textarea" spellcheck="false" style="min-height:260px"></textarea>
-              </div>
-
-              <!-- Sub-view 3: Diff Viewer -->
-              <div id="destDiffPane" class="history-subpane hidden">
-                <div class="diff-body-wrap" style="min-height:260px">
+                <textarea id="destCodeTextarea" class="hist-code-textarea" spellcheck="false" style="min-height:170px;max-height:210px;border-bottom:1px solid var(--border)"></textarea>
+                <div class="diff-body-wrap" style="min-height:320px">
                   <div class="diff-col">
                     <div class="diff-col-head"><span>BEFORE</span></div>
                     <pre id="destDiffBeforePre" class="diff-code-pre"></pre>
@@ -572,7 +584,7 @@
                   <div id="alertInfoBatches" class="info-dest-batches"></div>
                 </section>
 
-                <p id="alertInspectSummary" class="alert-inspect-summary">Select an alert to inspect its change diff.</p>
+
 
                 <!-- Alerts Web View -->
                 <div id="alertsWebSubPane" class="history-subpane hidden">

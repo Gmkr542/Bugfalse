@@ -1752,3 +1752,24 @@ header, .topbar {
   align-items: center;
   gap: 6px;
 }
+
+/* v20: Universal scale-up across tabs, windows, drawers, modals, inputs & buttons */
+html, body { font-size: 13.5px; }
+.topnav { height: 46px; padding: 0 16px; }
+.nav-btn { height: 32px; padding: 0 13px; font-size: 13px; }
+.studio-tabs-bar { height: 42px; padding: 0 16px; }
+.studio-tab { height: 32px; padding: 0 15px; font-size: 13px; }
+.btn { height: 36px; padding: 0 16px; font-size: 12.5px; }
+.btn.small { height: 30px; padding: 0 12px; font-size: 12px; }
+.vp-btn { height: 29px; padding: 0 12px; font-size: 12px; }
+.path-pill { height: 28px; font-size: 12px; }
+.ctx-badge { font-size: 11px; padding: 3px 9px; }
+.file-drawer, .history-projects-col { width: 280px; }
+.arch-shell { grid-template-columns: 290px minmax(0, 1fr); gap: 20px; padding: 22px 24px 36px; }
+.modal-card { width: min(500px, 94vw); padding: 18px; }
+.action-dest-prompt-bar input { min-height: 40px; font-size: 13px; }
+.action-stage-overlay { max-width: 1440px; padding: 20px 24px 36px; }
+.action-stage-overlay .diff-body-wrap,
+.history-stage .diff-body-wrap { min-height: 520px; }
+.dest-action-menu { position: absolute; top: 42px; right: 0; left: auto; min-width: 220px; z-index: 150; }
+.action-dest-stepper { display: inline-flex; align-items: center; gap: 6px; }

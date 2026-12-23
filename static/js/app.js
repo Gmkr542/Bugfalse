@@ -587,6 +587,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     proposedFiles: {},
     beforeFiles: {},
     lastSnapshot: null,
+    undoStack: [],
+    redoStack: [],
   };
 
   const ACTION_META = {
@@ -597,39 +599,58 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     worldclass: { title: 'World-Class Transform', badge: 'STUDIO', mode: 'transform', reason: 'World-Class Transform' },
   };
 
+  function pushDestUndo() {
+    destWinState.undoStack.push(JSON.parse(JSON.stringify(destWinState.proposedFiles || {})));
+    if (destWinState.undoStack.length > 20) destWinState.undoStack.shift();
+    destWinState.redoStack = [];
+  }
+
+  function syncDestinationBodies() {
+    if (destWinState.activeFile && $('destCodeTextarea')) {
+      const nextVal = $('destCodeTextarea').value;
+      if (destWinState.proposedFiles[destWinState.activeFile] !== nextVal) {
+        pushDestUndo();
+        destWinState.proposedFiles[destWinState.activeFile] = nextVal;
+      }
+    }
+    renderActionDestinationContent();
+  }
+
   function setDestTab(tabName) {
-    destWinState.tab = ['webview', 'editor', 'diff'].includes(tabName) ? tabName : 'webview';
+    destWinState.tab = tabName === 'editor' ? 'editor' : 'webview';
     document.querySelectorAll('[data-dest-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.destTab === destWinState.tab);
     });
     $('destWebPane')?.classList.toggle('hidden', destWinState.tab !== 'webview');
     $('destEditorPane')?.classList.toggle('hidden', destWinState.tab !== 'editor');
-    $('destDiffPane')?.classList.toggle('hidden', destWinState.tab !== 'diff');
     renderActionDestinationContent();
   }
 
   function renderActionDestinationContent() {
     const fileKeys = Object.keys(destWinState.proposedFiles || {});
+    const allOpts = [...new Set([...fileKeys, ...[...state.files.keys()].slice(0, 12)])];
     const sel = $('destFileSelect');
     if (sel) {
-      if (!destWinState.activeFile || !destWinState.proposedFiles[destWinState.activeFile]) {
-        destWinState.activeFile = fileKeys[0] || state.active || null;
+      if (!destWinState.activeFile || !allOpts.includes(destWinState.activeFile)) {
+        destWinState.activeFile = allOpts[0] || null;
       }
-      const allOpts = [...new Set([...fileKeys, ...[...state.files.keys()].slice(0, 6)])];
       sel.innerHTML = allOpts.map((p) => `<option value="${esc(p)}" ${p === destWinState.activeFile ? 'selected' : ''}>${esc(p)}</option>`).join('');
     }
     const curPath = destWinState.activeFile;
+    const idx = curPath ? allOpts.indexOf(curPath) : -1;
+    if ($('destFileCounter')) $('destFileCounter').textContent = `${idx >= 0 ? idx + 1 : 0} / ${allOpts.length}`;
+
     const beforeText = curPath ? (destWinState.beforeFiles[curPath] ?? state.files.get(curPath)?.content ?? '') : '';
     const afterText = curPath ? (destWinState.proposedFiles[curPath] ?? beforeText) : '';
+    const d = computeLineDiff(beforeText, afterText);
+    if ($('actionDestDiffStats')) $('actionDestDiffStats').textContent = `+${d.added} / -${d.removed}`;
 
-    if (destWinState.tab === 'editor' && $('destCodeTextarea')) {
-      $('destCodeTextarea').value = afterText;
-    }
-    if (destWinState.tab === 'diff') {
-      const d = computeLineDiff(beforeText, afterText);
+    if (destWinState.tab === 'editor') {
+      if ($('destCodeTextarea') && $('destCodeTextarea').value !== afterText) {
+        $('destCodeTextarea').value = afterText;
+      }
       if ($('destDiffBeforePre')) $('destDiffBeforePre').innerHTML = d.origHtml;
       if ($('destDiffAfterPre')) $('destDiffAfterPre').innerHTML = d.modHtml;
-      if ($('actionDestDiffStats')) $('actionDestDiffStats').textContent = `+${d.added} / -${d.removed}`;
     }
     if (destWinState.tab === 'webview' && $('destCurrWebFrame') && $('destPropWebFrame')) {
       const curDict = {};
@@ -708,7 +729,11 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         ? ` | Skipped: ${data.skipped_files.join(', ')}`
         : '';
       const rlInfo = data.rate_limited ? ` | 429: ${data.rate_limited}` : '';
-      if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = `${data.provider || 'local'}${skipInfo}${rlInfo}`;
+      if ($('actionDestTelemetry')) {
+        const hasIssue = Boolean((data.skipped_files && data.skipped_files.length) || data.rate_limited);
+        $('actionDestTelemetry').classList.toggle('hidden', !hasIssue);
+        if (hasIssue) $('actionDestTelemetry').textContent = `${skipInfo}${rlInfo}`.replace(/^ \| /, '');
+      }
       if ($('actionDestLog')) {
         $('actionDestLog').textContent =
           `${data.summary || 'Completed.'}
@@ -2476,6 +2501,35 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         openActionDestinationWindow(openActWin);
         return;
       }
+      const destAct = e.target.closest('[data-dest-action]')?.dataset.destAction;
+      if (destAct) {
+        $('destActionMenu')?.classList.add('hidden');
+        openActionDestinationWindow(destAct);
+        runActionDestinationJob();
+        return;
+      }
+      const destStack = e.target.closest('[data-dest-stack]')?.dataset.destStack;
+      if (destStack) {
+        $('destActionMenu')?.classList.add('hidden');
+        if (destStack === 'undo' && destWinState.undoStack.length) {
+          destWinState.redoStack.push(JSON.parse(JSON.stringify(destWinState.proposedFiles || {})));
+          destWinState.proposedFiles = destWinState.undoStack.pop();
+          renderActionDestinationContent();
+        } else if (destStack === 'redo' && destWinState.redoStack.length) {
+          destWinState.undoStack.push(JSON.parse(JSON.stringify(destWinState.proposedFiles || {})));
+          destWinState.proposedFiles = destWinState.redoStack.pop();
+          renderActionDestinationContent();
+        } else if (destStack === 'reset') {
+          pushDestUndo();
+          destWinState.proposedFiles = { ...(destWinState.beforeFiles || {}) };
+          renderActionDestinationContent();
+        } else if (destStack === 'git-revert') {
+          const p = destWinState.activeFile || state.active || 'README.md';
+          try { navigator.clipboard?.writeText(`git checkout -- ${p}`); } catch {}
+          logTerminal(`Copied rollback command: git checkout -- ${p}`, 'sys');
+        }
+        return;
+      }
       const destTab = e.target.closest('[data-dest-tab]')?.dataset.destTab;
       if (destTab) {
         setDestTab(destTab);
@@ -2652,6 +2706,26 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         renderTabsAndFiles();
         if ($('actionDestLog')) $('actionDestLog').textContent = 'Reverted last applied destination changes.';
       };
+    }
+    if ($('destActionMenuBtn')) {
+      $('destActionMenuBtn').onclick = (e) => {
+        e.stopPropagation();
+        $('destActionMenu')?.classList.toggle('hidden');
+      };
+    }
+    if ($('destCodeTextarea')) {
+      $('destCodeTextarea').oninput = () => syncDestinationBodies();
+    }
+    if ($('destPrevFileBtn') || $('destNextFileBtn')) {
+      const stepFile = (delta) => {
+        const keys = [...new Set([...Object.keys(destWinState.proposedFiles || {}), ...[...state.files.keys()].slice(0, 12)])];
+        if (!keys.length) return;
+        const i = Math.max(0, keys.indexOf(destWinState.activeFile));
+        destWinState.activeFile = keys[(i + delta + keys.length) % keys.length];
+        renderActionDestinationContent();
+      };
+      if ($('destPrevFileBtn')) $('destPrevFileBtn').onclick = () => stepFile(-1);
+      if ($('destNextFileBtn')) $('destNextFileBtn').onclick = () => stepFile(1);
     }
     if ($('destFileSelect')) {
       $('destFileSelect').onchange = (e) => {
