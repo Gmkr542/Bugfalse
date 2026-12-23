@@ -18,7 +18,7 @@
         <div class="nav-left">
           <span class="brand-title">BugFalse</span>
 
-          <div class="nav-menus">
+          <div id="navToolMenus" class="nav-menus hidden">
             <button type="button" class="nav-btn" data-menu="fileMenu" aria-controls="fileMenu" aria-haspopup="true">File</button>
             <button type="button" class="nav-btn" data-menu="viewMenu" aria-controls="viewMenu" aria-haspopup="true">View</button>
             <button type="button" class="nav-btn" data-menu="runMenu" aria-controls="runMenu" aria-haspopup="true">Run</button>
@@ -26,7 +26,7 @@
             <button type="button" id="projectNavBtn" class="nav-btn repo-tab" data-menu="projectMenu" aria-controls="projectMenu" aria-haspopup="true">Project</button>
           </div>
 
-          <div id="pathSwitcherWrap" class="path-switcher">
+          <div id="pathSwitcherWrap" class="path-switcher hidden">
             <button type="button" id="folderNavBtn" class="path-pill folder-pill" title="Switch Folder">
               <span class="pill-tag">DIR</span>
               <span id="activeFolderLabel">/</span>
@@ -42,18 +42,6 @@
         </div>
 
         <div class="nav-right">
-          <select id="studioRoleSelect" class="studio-role-select" title="Studio Persona" aria-label="Studio Role">
-            <option value="autopilot">Studio: Hands-Free Autopilot</option>
-            <option value="creator">Creator</option>
-            <option value="designer">Designer</option>
-            <option value="fixer">Fixer</option>
-            <option value="improver">Improver</option>
-            <option value="optimizer">Optimizer</option>
-          </select>
-          <button type="button" id="handsFreeBtn" class="handsfree-pill active" title="Toggle Hands-Free Auto-Fix & Contextual Suggestions" aria-pressed="true">
-            <span class="hf-dot" aria-hidden="true"></span>
-            <span id="handsFreeLabel">Hands-Free: ON</span>
-          </button>
           <span id="aiAvailabilityBadge" class="ai-status-pill checking" title="AI Provider Availability">
             <i class="status-dot" aria-hidden="true"></i>
             <span id="aiAvailabilityText">Checking AI...</span>

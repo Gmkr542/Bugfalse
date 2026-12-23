@@ -401,6 +401,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
     const hasProject = state.files.size > 0;
     $('studioTabsBar')?.classList.toggle('hidden', !hasProject);
+    $('navToolMenus')?.classList.toggle('hidden', !hasProject);
+    $('pathSwitcherWrap')?.classList.toggle('hidden', !hasProject);
 
     document.querySelectorAll('.studio-tab[data-studio-view]').forEach((btn) => {
       const isMatch = btn.dataset.studioView === next;
@@ -508,10 +510,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>This project does not contain a root <code>index.html</code> file. Switch to <strong>Code Editor</strong> or <strong>Architecture</strong> to inspect backend/source files.</p></div>`;
     }
     let html = entryHtml.content;
-    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${x.content}</style>`).join('
-');
-    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${x.content.replace(/<\/script/gi, '<\/script')}</script>`).join('
-');
+    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${x.content}</style>`).join('\n');
+    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${x.content.replace(/<\/script/gi, '<\/script')}</script>`).join('\n');
     html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : `${css}${html}`;
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${js}</body>`) : `${html}${js}`;
     return html;
@@ -529,10 +529,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   function computeLineDiff(origText, modText) {
-    const a = String(origText ?? '').split('
-');
-    const b = String(modText ?? '').split('
-');
+    const a = String(origText ?? '').split('\n');
+    const b = String(modText ?? '').split('\n');
     const maxLen = Math.max(a.length, b.length);
     const origRows = [];
     const modRows = [];
@@ -858,6 +856,9 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     const cur = current();
     $('activeFolderLabel').textContent = cur ? folderOf(cur.name) : '/';
     $('activeFileLabel').textContent = cur ? `${cur.name.split('/').pop()}${cur.dirty ? ' •' : ''}` : 'No file';
+    const hasAnyFiles = state.files.size > 0;
+    $('navToolMenus')?.classList.toggle('hidden', !hasAnyFiles);
+    $('pathSwitcherWrap')?.classList.toggle('hidden', !hasAnyFiles);
     $('emptyOverlay').classList.toggle('hidden', !!cur);
     updateDiffBadgeCount();
   }
