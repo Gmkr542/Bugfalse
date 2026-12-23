@@ -567,13 +567,35 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }).join('');
   }
 
-  function deriveChangeArea(filePath = '') {
+  function deriveChangeContext(filePath = '', beforeText = '', afterText = '') {
     const p = String(filePath || '').toLowerCase();
-    if (!p) return 'Project Area';
-    if (p.includes('readme') || p.endsWith('.md')) return 'Docs';
-    if (p.includes('corpus') || p.includes('data/') || p.endsWith('.txt') || p.endsWith('.json')) return 'Data & Corpus';
-    if (p.includes('pages/') || p.includes('templates/') || p.includes('css') || p.endsWith('.html') || p.endsWith('.htm')) return 'UI & Layout';
-    return 'Scripts & Logic';
+    const diffBlob = `${beforeText || ''}\n${afterText || ''}`;
+    const btnMatch = diffBlob.match(/<button[^>]*>(.*?)<\/button>/i) || diffBlob.match(/id=["']([^"']*btn[^"']*)["']/i);
+    if (btnMatch && (beforeText !== afterText)) {
+      const label = (btnMatch[1] || '').replace(/<[^>]+>/g, '').trim() || 'action';
+      return `button "${label.slice(0, 28)}" changed`;
+    }
+    const secMatch = diffBlob.match(/<(section|header|nav|aside|main)[^>]*>/i);
+    if (secMatch && (beforeText !== afterText)) {
+      return `section "${secMatch[1].toLowerCase()}" changed`;
+    }
+    if (p.endsWith('.css') || p.includes('/css/')) {
+      return `styles in ${p.split('/').pop() || 'stylesheet'} changed`;
+    }
+    if (p.endsWith('.js') || p.endsWith('.py')) {
+      return `logic in ${p.split('/').pop() || 'script'} changed`;
+    }
+    if (p.endsWith('.md')) {
+      return `docs in ${p.split('/').pop() || 'README.md'} changed`;
+    }
+    if (p.endsWith('.html') || p.endsWith('.htm')) {
+      return `layout in ${p.split('/').pop() || 'index.html'} changed`;
+    }
+    return `files in ${p || 'project'} changed`;
+  }
+
+  function deriveChangeArea(filePath = '') {
+    return deriveChangeContext(filePath, '', '');
   }
 
   function classifyReasonBadge(reason = '') {
@@ -788,6 +810,8 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       renderTabsAndFiles();
       $('actionDestUndoBtn')?.classList.remove('hidden');
       if ($('actionDestLog')) $('actionDestLog').textContent = `Applied ${applied.length} file(s): ${applied.join(', ')}`;
+      closeActionDestinationWindow();
+      setStudioView('webview');
     } else if ($('actionDestLog')) {
       $('actionDestLog').textContent = 'No changed files to apply.';
     }
@@ -1233,10 +1257,12 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     panel.classList.remove('hidden');
     if ($('histInfoTitle')) $('histInfoTitle').textContent = proj.lastRepo?.label || proj.name || 'Project';
     const areas = Array.isArray(proj.changedAreas) ? proj.changedAreas : [];
-    const areaLabels = [...new Set(areas.map((a) => deriveChangeArea(a.path)).filter(Boolean))];
+    const filesObj = proj.files || {};
+    const origObj = proj.originals || {};
+    const ctxLabels = [...new Set(areas.map((a) => deriveChangeContext(a.path, origObj[a.path] || '', filesObj[a.path] || '')).filter(Boolean))];
     if ($('histInfoCenterHeading')) {
-      $('histInfoCenterHeading').textContent = areaLabels.length
-        ? `${areaLabels.join(', ')} changed`
+      $('histInfoCenterHeading').textContent = ctxLabels.length
+        ? ctxLabels.slice(0, 2).join(' · ')
         : 'Style of x, size of x, etc changed';
     }
   }
@@ -1270,7 +1296,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     }
 
     const selectedProj = projects.find((p) => p.id === historyUiState.selectedProjectId) || projects[0];
-    $('historyProjectList').innerHTML = projects.map((p) => {
+    const listHtml = projects.map((p) => {
       const chCount = (p.changedAreas || []).length;
       const fCount = Object.keys(p.files || {}).length;
       const nCount = (p.notifications || []).length;
@@ -1280,6 +1306,12 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         `<div class="proj-batch-badges"><span class="ctx-badge opt">${chCount} chg</span><span class="ctx-badge">${nCount} log</span></div>` +
         `</button>`;
     }).join('');
+    $('historyProjectList').innerHTML = listHtml;
+    const panel = $('historySubNotificationsPanel');
+    const activeCard = $('historyProjectList')?.querySelector('.proj-batch-card.active');
+    if (panel && activeCard && activeCard.parentElement === $('historyProjectList')) {
+      activeCard.insertAdjacentElement('afterend', panel);
+    }
 
     if ($('alertProjectCount')) $('alertProjectCount').textContent = String(projects.length);
     if ($('alertProjectList')) {
@@ -1345,12 +1377,13 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if ($('histDiffHeaderLabel')) $('histDiffHeaderLabel').textContent = `DIFF VIEWER — ${targetPath}`;
 
       const diff = computeLineDiff(origCode, curCode);
-      if ($('diffOriginalPre')) $('diffOriginalPre').innerHTML = diff.origHtml;
-      if ($('diffModifiedPre')) $('diffModifiedPre').innerHTML = diff.modHtml;
+      if ($('diffOriginalPre')) { $('diffOriginalPre').innerHTML = diff.origHtml; $('diffOriginalPre').scrollTop = 0; }
+      if ($('diffModifiedPre')) { $('diffModifiedPre').innerHTML = diff.modHtml; $('diffModifiedPre').scrollTop = 0; }
       if ($('histDiffStatsBadge')) $('histDiffStatsBadge').textContent = `+${diff.added} / -${diff.removed} lines`;
+      const ctxLabel = deriveChangeContext(targetPath, origCode, curCode);
       if ($('histContextPath')) $('histContextPath').textContent = targetPath;
       if ($('histContextBadge')) {
-        $('histContextBadge').textContent = deriveChangeArea(targetPath);
+        $('histContextBadge').textContent = ctxLabel;
       }
     }
   }

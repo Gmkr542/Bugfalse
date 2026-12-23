@@ -1833,3 +1833,55 @@ html, body { font-size: 13.5px; }
   font-size: 12.5px;
   background: var(--surface);
 }
+
+/* v25: 50% scale-up for first-scene launch overlay contents */
+.empty-overlay .clean-launch-wrap {
+  max-width: 1080px;
+  padding: 24px;
+}
+.empty-overlay .clean-launch-wrap h2 {
+  font-size: 30px;
+  margin-bottom: 10px;
+}
+.empty-overlay .clean-launch-wrap p {
+  font-size: 18.75px;
+  line-height: 1.55;
+  margin-bottom: 30px;
+}
+.empty-overlay .clean-launch-grid {
+  gap: 18px;
+}
+.empty-overlay .clean-launch-card {
+  padding: 24px 26px;
+  border-radius: 15px;
+  gap: 9px;
+}
+.empty-overlay .clean-launch-card strong {
+  font-size: 19px;
+}
+.empty-overlay .clean-launch-card span {
+  font-size: 16.5px;
+  line-height: 1.5;
+}
+.empty-overlay .clean-recent-strip {
+  margin-top: 24px;
+  gap: 10px;
+}
+.empty-overlay .clean-recent-chip {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9px;
+  font-size: 16.5px;
+  gap: 9px;
+}
+
+/* v26: Inline rail Undo & Inspect accordion spacing, diff scroll hygiene & first-scene topbar parity */
+.rail-subnotify {
+  margin-top: 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  max-height: 260px;
+}
+.diff-code-pre {
+  scrollbar-gutter: stable;
+}
