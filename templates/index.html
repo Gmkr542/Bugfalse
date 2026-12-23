@@ -317,11 +317,17 @@
           </div>
         </div>
 
-        <!-- View 4: Project History (Project List -> Changed Areas -> Web View / Code Editor + Diff Viewer Split) -->
+        <!-- View 4: Clean History & Alerts Studio -->
         <div id="historyViewPane" class="studio-view-pane history-stage hidden">
           <div class="history-layout">
-            <!-- Left Column: Project List -->
+            <!-- Left Nav: History / Alerts + Deduplicated Projects -->
             <aside class="history-projects-col">
+              <div class="history-nav-switch">
+                <button type="button" id="histNavHistoryBtn" class="hist-nav-btn active" data-hist-section="history">History</button>
+                <button type="button" id="histNavAlertsBtn" class="hist-nav-btn" data-hist-section="alerts">
+                  Alerts <span id="alertsCountInline" class="tab-badge hidden">0</span>
+                </button>
+              </div>
               <div class="history-col-head">
                 <strong>Projects</strong>
                 <span id="historyProjectCount" class="term-sub">0</span>
@@ -329,110 +335,127 @@
               <div id="historyProjectList" class="history-project-list"></div>
             </aside>
 
-            <!-- Right Area: Changed Areas + Web View / Code Editor & Diff Split -->
+            <!-- Right Main Area -->
             <div class="history-main-col">
-              <div class="history-topbar">
-                <div class="history-topbar-left">
-                  <strong id="historySelectedProjTitle">Project History &amp; Alerts</strong>
-                  <div class="diff-mode-pills" role="group" aria-label="History Section">
-                    <button type="button" id="histSectionHistoryBtn" class="vp-btn active" data-hist-section="history">History</button>
-                    <button type="button" id="histSectionAlertsBtn" class="vp-btn" data-hist-section="alerts">Alerts <span id="alertsCountInline" class="tab-badge hidden">0</span></button>
-                  </div>
-                  <div id="historySubViewPills" class="diff-mode-pills" role="group" aria-label="History Sub-View">
-                    <button type="button" id="histSubWebBtn" class="vp-btn" data-hist-subview="webview">Web View</button>
-                    <button type="button" id="histSubSplitBtn" class="vp-btn active" data-hist-subview="split">Code Editor + Diff Split</button>
-                  </div>
-                </div>
-                <div class="history-topbar-right">
-                  <button type="button" id="histOpenInEditorBtn" class="btn small">Open in Main Editor</button>
-                  <button type="button" id="histDownloadZipBtn" class="btn small primary">Download ZIP</button>
-                </div>
-              </div>
-
-              <!-- Changed Areas Strip for Selected Project -->
-              <div id="historyChangesBar" class="history-changes-bar">
-                <span class="history-changes-label">Changed Areas:</span>
-                <div id="historyChangedAreasList" class="history-changed-pills"></div>
-              </div>
-
-              <!-- Alerts Section: Pending Suggestions with Inspect & Approve + Spaces Diff Viewer -->
-              <div id="alertsSectionPane" class="alerts-section-pane hidden">
-                <div class="alerts-list-col">
-                  <div class="history-col-head">
-                    <strong>Pending Suggestions</strong>
-                    <span id="alertsTotalLabel" class="term-sub">0 pending</span>
-                  </div>
-                  <div id="alertsCardsList" class="alerts-cards-list"></div>
-                </div>
-                <div class="alerts-inspector-col">
-                  <div class="diff-col-head">
-                    <span id="alertInspectTitle">DIFF VIEWER — SELECT AN ALERT TO INSPECT</span>
-                    <div class="alerts-inspector-actions">
-                      <button type="button" id="alertDismissBtn" class="btn small" disabled>Dismiss</button>
-                      <button type="button" id="alertApproveBtn" class="btn small primary" disabled>Approve &amp; Apply</button>
+              <!-- History Section: Web View & Diff Viewer (PREVIOUS & UPDATED, no extra code editor) -->
+              <div id="historySectionPane" class="history-section-pane">
+                <div class="history-topbar">
+                  <div class="history-topbar-left">
+                    <strong id="historySelectedProjTitle">Project</strong>
+                    <div class="diff-mode-pills" role="group" aria-label="History View Tabs">
+                      <button type="button" id="histSubWebBtn" class="vp-btn" data-hist-subview="webview">Web View</button>
+                      <button type="button" id="histSubSplitBtn" class="vp-btn active" data-hist-subview="split">Diff Viewer</button>
                     </div>
                   </div>
-                  <p id="alertInspectSummary" class="alert-inspect-summary">Choose a pending suggestion on the left to inspect its diff before approving.</p>
+                  <div class="history-topbar-right">
+                    <button type="button" id="histOpenInEditorBtn" class="btn small">Open in Editor</button>
+                    <button type="button" id="histDownloadZipBtn" class="btn small primary">Download ZIP</button>
+                  </div>
+                </div>
+
+                <div id="historyChangesBar" class="history-changes-bar">
+                  <span class="history-changes-label">Changed:</span>
+                  <div id="historyChangedAreasList" class="history-changed-pills"></div>
+                </div>
+
+                <!-- History Web View -->
+                <div id="historyWebSubPane" class="history-subpane hidden">
                   <div class="diff-body-wrap">
                     <div class="diff-col">
-                      <div class="diff-col-head">CURRENT / BEFORE</div>
+                      <div class="diff-col-head">
+                        <span>PREVIOUS</span>
+                        <span class="diff-tag-orig">Previous</span>
+                      </div>
+                      <iframe id="histOrigWebFrame" class="diff-web-frame" title="Previous Web View" sandbox="allow-scripts"></iframe>
+                    </div>
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span>UPDATED</span>
+                        <span class="diff-tag-mod">Updated</span>
+                      </div>
+                      <iframe id="histModWebFrame" class="diff-web-frame" title="Updated Web View" sandbox="allow-scripts"></iframe>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- History Diff Viewer (PREVIOUS & UPDATED) -->
+                <div id="historySplitSubPane" class="history-subpane">
+                  <div class="diff-body-wrap">
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span id="histDiffPrevLabel">PREVIOUS</span>
+                        <span id="histDiffStatsBadge" class="diff-tag-mod">+0 / -0</span>
+                      </div>
+                      <pre id="diffOriginalPre" class="diff-code-pre"></pre>
+                    </div>
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span id="histDiffUpdLabel">UPDATED</span>
+                      </div>
+                      <pre id="diffModifiedPre" class="diff-code-pre"></pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Alerts Section: Same as History (Web View & Diff Viewer tabs, CURRENT & PROPOSED) -->
+              <div id="alertsSectionPane" class="history-section-pane hidden">
+                <div class="history-topbar">
+                  <div class="history-topbar-left">
+                    <strong id="alertsProjHeading">Alerts</strong>
+                    <div class="diff-mode-pills" role="group" aria-label="Alerts View Tabs">
+                      <button type="button" id="alertSubWebBtn" class="vp-btn" data-alert-subview="webview">Web View</button>
+                      <button type="button" id="alertSubSplitBtn" class="vp-btn active" data-alert-subview="split">Diff Viewer</button>
+                    </div>
+                    <span id="alertsTotalLabel" class="term-sub">0 pending</span>
+                  </div>
+                  <div class="history-topbar-right">
+                    <button type="button" id="alertDismissBtn" class="btn small" disabled>Dismiss</button>
+                    <button type="button" id="alertApproveBtn" class="btn small primary" disabled>Approve</button>
+                  </div>
+                </div>
+
+                <div class="history-changes-bar">
+                  <span class="history-changes-label">Pending:</span>
+                  <div id="alertsCardsList" class="history-changed-pills"></div>
+                </div>
+
+                <p id="alertInspectSummary" class="alert-inspect-summary">Select an alert to inspect its change diff.</p>
+
+                <!-- Alerts Web View -->
+                <div id="alertsWebSubPane" class="history-subpane hidden">
+                  <div class="diff-body-wrap">
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span>CURRENT</span>
+                        <span class="diff-tag-orig">Current</span>
+                      </div>
+                      <iframe id="alertCurrWebFrame" class="diff-web-frame" title="Current Web View" sandbox="allow-scripts"></iframe>
+                    </div>
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span>PROPOSED</span>
+                        <span class="diff-tag-mod">Proposed</span>
+                      </div>
+                      <iframe id="alertPropWebFrame" class="diff-web-frame" title="Proposed Web View" sandbox="allow-scripts"></iframe>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Alerts Diff Viewer (CURRENT & PROPOSED) -->
+                <div id="alertsSplitSubPane" class="history-subpane">
+                  <div class="diff-body-wrap">
+                    <div class="diff-col">
+                      <div class="diff-col-head">
+                        <span id="alertInspectTitle">CURRENT</span>
+                      </div>
                       <pre id="alertDiffBeforePre" class="diff-code-pre"></pre>
                     </div>
                     <div class="diff-col">
-                      <div class="diff-col-head">PROPOSED / AFTER</div>
+                      <div class="diff-col-head">
+                        <span>PROPOSED</span>
+                      </div>
                       <pre id="alertDiffAfterPre" class="diff-code-pre"></pre>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Sub-View A: Web View of Selected Project -->
-              <div id="historyWebSubPane" class="history-subpane hidden">
-                <div class="diff-body-wrap">
-                  <div class="diff-col">
-                    <div class="diff-col-head">
-                      <span>BEFORE (ORIGINAL UI)</span>
-                      <span class="diff-tag-orig">Initial</span>
-                    </div>
-                    <iframe id="histOrigWebFrame" class="diff-web-frame" title="Original Web View" sandbox="allow-scripts"></iframe>
-                  </div>
-                  <div class="diff-col">
-                    <div class="diff-col-head">
-                      <span>AFTER (SAVED / FIXED UI)</span>
-                      <span class="diff-tag-mod">Current</span>
-                    </div>
-                    <iframe id="histModWebFrame" class="diff-web-frame" title="Updated Web View" sandbox="allow-scripts"></iframe>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Sub-View B: Code Editor + Side-by-Side Diff Viewer Split -->
-              <div id="historySplitSubPane" class="history-subpane">
-                <div class="history-split-grid">
-                  <!-- Left Pane: Editable Code Editor for the Selected Changed File -->
-                  <div class="history-editor-pane">
-                    <div class="diff-col-head">
-                      <span id="histEditorFileLabel">CODE EDITOR (EDITABLE)</span>
-                      <button type="button" id="histSaveCodeBtn" class="btn small">Save Edit</button>
-                    </div>
-                    <textarea id="histCodeTextarea" class="hist-code-textarea" spellcheck="false"></textarea>
-                  </div>
-
-                  <!-- Right Pane: Diff Viewer (Original vs Updated Lines) -->
-                  <div class="history-diff-pane">
-                    <div class="diff-col-head">
-                      <span id="histDiffHeaderLabel">DIFF VIEWER (ORIGINAL vs UPDATED)</span>
-                      <span id="histDiffStatsBadge" class="diff-tag-mod">+0 / -0</span>
-                    </div>
-                    <div class="diff-body-wrap">
-                      <div class="diff-col">
-                        <div class="diff-col-head">ORIGINAL</div>
-                        <pre id="diffOriginalPre" class="diff-code-pre"></pre>
-                      </div>
-                      <div class="diff-col">
-                        <div class="diff-col-head">UPDATED</div>
-                        <pre id="diffModifiedPre" class="diff-code-pre"></pre>
-                      </div>
                     </div>
                   </div>
                 </div>

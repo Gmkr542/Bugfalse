@@ -269,19 +269,24 @@ print(calculate_total([]))
     );
   }
 
-  function showSuggestionDialog({ title, tags = [], summary, bullets = [], proceedLabel = 'Proceed & Apply', onProceed }) {
-    const firstFile = [...state.files.values()].find((f) => /html|css|js|py/i.test(f.name)) || [...state.files.values()][0];
+  function showSuggestionDialog({ title, tags = [], summary, bullets = [], proceedLabel = 'Approve', onProceed }) {
+    const candidates = [...state.files.values()].filter((f) => f.dirty || /html|css|js/i.test(f.name));
+    const firstFile = candidates[0] || [...state.files.values()][0];
+    const focusText = (bullets && bullets.length)
+      ? bullets.slice(0, 2).join(' · ')
+      : (firstFile ? `Targeted edits in ${firstFile.name} (layout, selectors & error guards)` : 'Targeted file adjustments');
+
     const alertItem = {
       id: `alert_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       projectId: state.projectId,
-      title: title || 'Pending Suggestion',
+      projectLabel: state.lastRepo?.label || state.projectName || 'Project',
+      title: firstFile ? `${firstFile.name} — Approval Needed` : (title || 'Approval Needed'),
+      changeFocus: focusText,
       tags,
-      summary: summary || '',
-      bullets: bullets || [],
-      proceedLabel: proceedLabel || 'Approve & Apply',
+      proceedLabel: proceedLabel || 'Approve',
       targetPath: firstFile ? firstFile.name : '',
       beforeText: firstFile ? (firstFile.original ?? firstFile.content) : '',
-      afterText: firstFile ? `${firstFile.content}\n/* Suggested: ${(bullets[0] || summary || 'Polish').replace(/\*\//g, '')} */` : '',
+      afterText: firstFile ? firstFile.content : '',
       onProceed,
       createdAt: new Date().toISOString(),
     };
@@ -289,7 +294,7 @@ print(calculate_total([]))
     state.selectedAlertId = alertItem.id;
     updateDiffBadgeCount();
     if (state.studioView === 'history') renderHistoryView();
-    logTerminal(`🔔 New pending alert: ${alertItem.title} — inspect & approve under History & Alerts.`, 'sys');
+    logTerminal(`🔔 Approval alert for ${alertItem.projectLabel}: ${alertItem.changeFocus}`, 'sys');
   }
 
   async function triggerHandsFreeRepoOnboarding(sourceLabel = 'repository') {
@@ -519,14 +524,28 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('cleanProgressFill')) $('cleanProgressFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
   }
 
+  function getDeduplicatedProjects() {
+    const store = readSavedProjects();
+    const byKey = new Map();
+    Object.values(store)
+      .filter((p) => Object.keys(p.files || {}).length > 0)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+      .forEach((p) => {
+        const key = (p.lastRepo?.label || p.name || p.id).toLowerCase();
+        const existing = byKey.get(key);
+        const pChanges = (p.changedAreas || []).length;
+        const eChanges = existing ? (existing.changedAreas || []).length : -1;
+        if (!existing || pChanges > eChanges) {
+          byKey.set(key, p);
+        }
+      });
+    return [...byKey.values()].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  }
+
   function renderRecentProjectsStrip() {
     const strip = $('recentProjectsStrip');
     if (!strip) return;
-    const store = readSavedProjects();
-    const recent = Object.values(store)
-      .filter((p) => Object.keys(p.files || {}).length > 0)
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
-      .slice(0, 4);
+    const recent = getDeduplicatedProjects().slice(0, 4);
     if (!recent.length) {
       strip.classList.add('hidden');
       return;
@@ -698,38 +717,53 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     selectedProjectId: null,
     selectedFilePath: null,
     section: 'history', // 'history' | 'alerts'
-    subView: 'split', // 'split' (Code Editor + Diff Viewer) | 'webview'
+    subView: 'split', // 'split' (Diff Viewer) | 'webview'
+    alertSubView: 'split', // 'split' (Diff Viewer) | 'webview'
   };
 
   function setHistorySection(sec) {
     historyUiState.section = sec === 'alerts' ? 'alerts' : 'history';
     const isAlerts = historyUiState.section === 'alerts';
-    $('histSectionHistoryBtn')?.classList.toggle('active', !isAlerts);
-    $('histSectionAlertsBtn')?.classList.toggle('active', isAlerts);
-    $('historySubViewPills')?.classList.toggle('hidden', isAlerts);
-    $('historyChangesBar')?.classList.toggle('hidden', isAlerts);
+    $('histNavHistoryBtn')?.classList.toggle('active', !isAlerts);
+    $('histNavAlertsBtn')?.classList.toggle('active', isAlerts);
+    $('historySectionPane')?.classList.toggle('hidden', isAlerts);
     $('alertsSectionPane')?.classList.toggle('hidden', !isAlerts);
-    if (!isAlerts) {
-      $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
-      $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
-    } else {
-      $('historyWebSubPane')?.classList.add('hidden');
-      $('historySplitSubPane')?.classList.add('hidden');
+    if (isAlerts) {
       renderAlertsSection();
+    } else {
+      setHistorySubView(historyUiState.subView);
     }
+  }
+
+  function setAlertSubView(sub) {
+    historyUiState.alertSubView = sub === 'webview' ? 'webview' : 'split';
+    $('alertSubWebBtn')?.classList.toggle('active', historyUiState.alertSubView === 'webview');
+    $('alertSubSplitBtn')?.classList.toggle('active', historyUiState.alertSubView === 'split');
+    $('alertsWebSubPane')?.classList.toggle('hidden', historyUiState.alertSubView !== 'webview');
+    $('alertsSplitSubPane')?.classList.toggle('hidden', historyUiState.alertSubView !== 'split');
   }
 
   function renderAlertsSection() {
     const listEl = $('alertsCardsList');
     const totalEl = $('alertsTotalLabel');
+    const headingEl = $('alertsProjHeading');
     if (!listEl) return;
-    const alerts = state.pendingAlerts || [];
-    if (totalEl) totalEl.textContent = `${alerts.length} pending`;
 
-    if (!alerts.length) {
-      listEl.innerHTML = '<div class="t-entry sys" style="padding:10px">No pending suggestions. Auto-fixes are already saved under History.</div>';
-      if ($('alertInspectTitle')) $('alertInspectTitle').textContent = 'DIFF VIEWER — NO PENDING ALERTS';
-      if ($('alertInspectSummary')) $('alertInspectSummary').textContent = 'All suggestions have been reviewed.';
+    const projects = getDeduplicatedProjects();
+    const selectedProj = projects.find((p) => p.id === historyUiState.selectedProjectId) || projects[0];
+    const projLabel = selectedProj?.lastRepo?.label || selectedProj?.name || state.projectName;
+    if (headingEl) headingEl.textContent = `${projLabel} — Alerts`;
+
+    const alerts = (state.pendingAlerts || []).filter((a) => !selectedProj || a.projectId === selectedProj.id || a.projectLabel === projLabel);
+    const listToShow = alerts.length ? alerts : (state.pendingAlerts || []);
+    if (totalEl) totalEl.textContent = `${listToShow.length} pending`;
+
+    setAlertSubView(historyUiState.alertSubView);
+
+    if (!listToShow.length) {
+      listEl.innerHTML = '<span class="term-sub">No pending alerts</span>';
+      if ($('alertInspectTitle')) $('alertInspectTitle').textContent = 'CURRENT';
+      if ($('alertInspectSummary')) $('alertInspectSummary').textContent = 'No pending changes to approve.';
       if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = '';
       if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = '';
       if ($('alertApproveBtn')) $('alertApproveBtn').disabled = true;
@@ -737,21 +771,29 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       return;
     }
 
-    const activeAlert = alerts.find((a) => a.id === state.selectedAlertId) || alerts[0];
+    const activeAlert = listToShow.find((a) => a.id === state.selectedAlertId) || listToShow[0];
     state.selectedAlertId = activeAlert.id;
 
-    listEl.innerHTML = alerts.map((a) =>
-      `<div class="alert-card ${a.id === activeAlert.id ? 'active' : ''}">` +
-      `<strong>${esc(a.title)}</strong>` +
-      `<p>${esc(a.summary || (a.bullets || []).join(' • '))}</p>` +
-      `<div class="alert-card-actions">` +
-      `<button type="button" class="btn small" data-inspect-alert="${esc(a.id)}">Inspect &amp; Diff</button>` +
-      `<button type="button" class="btn small primary" data-approve-alert="${esc(a.id)}">Approve</button>` +
-      `</div></div>`
+    listEl.innerHTML = listToShow.map((a) =>
+      `<button type="button" class="hist-area-pill ${a.id === activeAlert.id ? 'active' : ''}" data-inspect-alert="${esc(a.id)}">` +
+      `<span>${esc(a.targetPath || a.title)}</span>` +
+      `</button>`
     ).join('');
 
-    if ($('alertInspectTitle')) $('alertInspectTitle').textContent = `DIFF VIEWER — ${activeAlert.targetPath || activeAlert.title}`;
-    if ($('alertInspectSummary')) $('alertInspectSummary').textContent = activeAlert.summary || 'Review proposed changes below.';
+    if ($('alertInspectTitle')) $('alertInspectTitle').textContent = `CURRENT — ${activeAlert.targetPath || activeAlert.title}`;
+    if ($('alertInspectSummary')) $('alertInspectSummary').textContent = activeAlert.changeFocus || 'Review proposed change diff.';
+
+    const filesObj = selectedProj?.files || {};
+    const originalsObj = selectedProj?.originals || {};
+    const proposedObj = { ...filesObj };
+    if (activeAlert.targetPath && activeAlert.afterText !== undefined) {
+      proposedObj[activeAlert.targetPath] = activeAlert.afterText;
+    }
+    if ($('alertCurrWebFrame') && $('alertPropWebFrame')) {
+      $('alertCurrWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, false);
+      $('alertPropWebFrame').srcdoc = buildCombinedWebHtmlFromDict(proposedObj, originalsObj, false);
+    }
+
     const diff = computeLineDiff(activeAlert.beforeText || '', activeAlert.afterText || '');
     if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = diff.origHtml;
     if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = diff.modHtml;
@@ -771,10 +813,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
   function renderHistoryView() {
     persistCurrentProject(true);
-    const store = readSavedProjects();
-    const projects = Object.values(store)
-      .filter((p) => Object.keys(p.files || {}).length > 0)
-      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    const projects = getDeduplicatedProjects();
 
     if ($('historyProjectCount')) $('historyProjectCount').textContent = String(projects.length);
 
@@ -783,26 +822,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       return;
     }
 
-    if (!historyUiState.selectedProjectId || !store[historyUiState.selectedProjectId]) {
-      historyUiState.selectedProjectId = store[state.projectId] ? state.projectId : projects[0].id;
+    if (!historyUiState.selectedProjectId || !projects.some((p) => p.id === historyUiState.selectedProjectId)) {
+      historyUiState.selectedProjectId = projects.find((p) => p.id === state.projectId)?.id || projects[0].id;
     }
 
-    const selectedProj = store[historyUiState.selectedProjectId];
+    const selectedProj = projects.find((p) => p.id === historyUiState.selectedProjectId) || projects[0];
     $('historyProjectList').innerHTML = projects.map((p) => {
       const chCount = (p.changedAreas || []).length;
       const fCount = Object.keys(p.files || {}).length;
       const isCurrent = p.id === selectedProj.id;
       return `<button type="button" class="history-proj-item ${isCurrent ? 'active' : ''}" data-hist-proj="${esc(p.id)}">` +
         `<strong>${esc(p.name)}</strong>` +
-        `<small>${fCount} files • ${chCount} changed area${chCount === 1 ? '' : 's'}</small>` +
+        `<small>${fCount} files • ${chCount} changed</small>` +
         `</button>`;
     }).join('');
 
     if ($('historySelectedProjTitle')) {
-      $('historySelectedProjTitle').textContent = `${selectedProj.name} — History`;
+      $('historySelectedProjTitle').textContent = selectedProj.lastRepo?.label || selectedProj.name;
     }
 
-    // Build Changed Areas list for selected project (fallback to all files if none modified yet)
     const filesObj = selectedProj.files || {};
     const originalsObj = selectedProj.originals || {};
     const allPaths = Object.keys(filesObj).sort((a, b) => a.localeCompare(b));
@@ -810,31 +848,33 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       ? selectedProj.changedAreas
       : allPaths.filter((p) => originalsObj[p] !== undefined && filesObj[p] !== originalsObj[p]).map((p) => ({ path: p, reason: 'Modified' }));
 
-    const areaList = changedAreas.length
-      ? changedAreas
-      : allPaths.slice(0, 12).map((p) => ({ path: p, reason: 'Unchanged' }));
-
-    if (!historyUiState.selectedFilePath || !Object.prototype.hasOwnProperty.call(filesObj, historyUiState.selectedFilePath)) {
-      historyUiState.selectedFilePath = areaList[0]?.path || allPaths[0] || null;
+    if ($('historyChangesBar')) {
+      $('historyChangesBar').classList.toggle('hidden', changedAreas.length === 0);
     }
 
-    $('historyChangedAreasList').innerHTML = areaList.map((item) => {
-      const isSel = item.path === historyUiState.selectedFilePath;
-      return `<button type="button" class="hist-area-pill ${isSel ? 'active' : ''}" data-hist-file="${esc(item.path)}">` +
-        `<span>${esc(item.path)}</span>` +
-        `<small style="opacity:0.75">[${esc(item.reason || 'Updated')}]</small>` +
-        `</button>`;
-    }).join('');
+    if (changedAreas.length) {
+      if (!historyUiState.selectedFilePath || !changedAreas.some((c) => c.path === historyUiState.selectedFilePath)) {
+        historyUiState.selectedFilePath = changedAreas[0].path;
+      }
+      $('historyChangedAreasList').innerHTML = changedAreas.map((item) => {
+        const isSel = item.path === historyUiState.selectedFilePath;
+        return `<button type="button" class="hist-area-pill ${isSel ? 'active' : ''}" data-hist-file="${esc(item.path)}">` +
+          `<span>${esc(item.path)}</span>` +
+          `<small style="opacity:0.75">[${esc(item.reason || 'Updated')}]</small>` +
+          `</button>`;
+      }).join('');
+    } else {
+      historyUiState.selectedFilePath = allPaths[0] || null;
+      $('historyChangedAreasList').innerHTML = '';
+    }
 
-    setHistorySubView(historyUiState.subView);
+    setHistorySection(historyUiState.section);
 
-    // Populate Web View frames for selected project
     if ($('histOrigWebFrame') && $('histModWebFrame')) {
       $('histOrigWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, true);
       $('histModWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, false);
     }
 
-    // Populate Code Editor + Diff Viewer Split for selected Changed Area file
     const targetPath = historyUiState.selectedFilePath;
     if (targetPath && Object.prototype.hasOwnProperty.call(filesObj, targetPath)) {
       const curCode = filesObj[targetPath] ?? '';
@@ -1976,6 +2016,12 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       if (histSubBtn) {
         setHistorySection('history');
         setHistorySubView(histSubBtn.dataset.histSubview);
+      }
+
+      const alertSubBtn = e.target.closest('[data-alert-subview]');
+      if (alertSubBtn) {
+        setHistorySection('alerts');
+        setAlertSubView(alertSubBtn.dataset.alertSubview);
       }
 
       const inspectAlertId = e.target.closest('[data-inspect-alert]')?.dataset.inspectAlert;
