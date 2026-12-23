@@ -1572,3 +1572,163 @@ header, .topbar {
   border-bottom: 1px solid var(--border);
   font-size: 11px;
 }
+
+/* v17: Project listing drawers, clickable batches & info destination pages */
+.proj-drawer-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.proj-drawer-wrap.collapsed .history-project-list {
+  display: none;
+}
+.drawer-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+.drawer-toggle-btn .twisty {
+  font-size: 10px;
+  color: var(--muted);
+}
+.proj-batch-card {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+.proj-batch-card:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.proj-batch-card.active {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.14);
+}
+.proj-batch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.proj-batch-top strong {
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proj-batch-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.info-dest-page {
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.info-dest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.info-dest-head > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.info-dest-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.close-win-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.close-win-btn:hover {
+  color: var(--bad);
+  border-color: rgba(239, 68, 68, 0.5);
+}
+.info-dest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.info-dest-batches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* v18: 5-card PM grid & per-action destination window */
+.clean-actions-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1120px) {
+  .clean-actions-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.action-dest-window {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.action-dest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-dest-left, .action-dest-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.action-dest-prompt-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.action-dest-prompt-bar input {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+.action-dest-presets, .action-dest-tabs, .action-dest-filebar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

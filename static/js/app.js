@@ -579,6 +579,186 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     return `<span class="ctx-badge ${cls}">${esc(r)}</span>`;
   }
 
+  const destWinState = {
+    open: false,
+    action: 'fix',
+    tab: 'webview',
+    activeFile: null,
+    proposedFiles: {},
+    beforeFiles: {},
+    lastSnapshot: null,
+  };
+
+  const ACTION_META = {
+    fix: { title: 'Fix Issues', badge: 'FIX', mode: 'fix', reason: 'Auto-Fix' },
+    transform: { title: 'UI & Design Polish', badge: 'POLISH', mode: 'transform', reason: 'UI & Design Polish' },
+    improve: { title: 'Optimize Code', badge: 'OPTIMIZE', mode: 'improve', reason: 'Optimize Code' },
+    security: { title: 'Security Review', badge: 'SECURITY', mode: 'audit', reason: 'Security Review' },
+    worldclass: { title: 'World-Class Transform', badge: 'STUDIO', mode: 'transform', reason: 'World-Class Transform' },
+  };
+
+  function setDestTab(tabName) {
+    destWinState.tab = ['webview', 'editor', 'diff'].includes(tabName) ? tabName : 'webview';
+    document.querySelectorAll('[data-dest-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.destTab === destWinState.tab);
+    });
+    $('destWebPane')?.classList.toggle('hidden', destWinState.tab !== 'webview');
+    $('destEditorPane')?.classList.toggle('hidden', destWinState.tab !== 'editor');
+    $('destDiffPane')?.classList.toggle('hidden', destWinState.tab !== 'diff');
+    renderActionDestinationContent();
+  }
+
+  function renderActionDestinationContent() {
+    const fileKeys = Object.keys(destWinState.proposedFiles || {});
+    const sel = $('destFileSelect');
+    if (sel) {
+      if (!destWinState.activeFile || !destWinState.proposedFiles[destWinState.activeFile]) {
+        destWinState.activeFile = fileKeys[0] || state.active || null;
+      }
+      const allOpts = [...new Set([...fileKeys, ...[...state.files.keys()].slice(0, 6)])];
+      sel.innerHTML = allOpts.map((p) => `<option value="${esc(p)}" ${p === destWinState.activeFile ? 'selected' : ''}>${esc(p)}</option>`).join('');
+    }
+    const curPath = destWinState.activeFile;
+    const beforeText = curPath ? (destWinState.beforeFiles[curPath] ?? state.files.get(curPath)?.content ?? '') : '';
+    const afterText = curPath ? (destWinState.proposedFiles[curPath] ?? beforeText) : '';
+
+    if (destWinState.tab === 'editor' && $('destCodeTextarea')) {
+      $('destCodeTextarea').value = afterText;
+    }
+    if (destWinState.tab === 'diff') {
+      const d = computeLineDiff(beforeText, afterText);
+      if ($('destDiffBeforePre')) $('destDiffBeforePre').innerHTML = d.origHtml;
+      if ($('destDiffAfterPre')) $('destDiffAfterPre').innerHTML = d.modHtml;
+      if ($('actionDestDiffStats')) $('actionDestDiffStats').textContent = `+${d.added} / -${d.removed}`;
+    }
+    if (destWinState.tab === 'webview' && $('destCurrWebFrame') && $('destPropWebFrame')) {
+      const curDict = {};
+      state.files.forEach((f) => { curDict[f.name] = f.content; });
+      const propDict = { ...curDict, ...(destWinState.proposedFiles || {}) };
+      $('destCurrWebFrame').srcdoc = buildCombinedWebHtmlFromDict(curDict, null, false);
+      $('destPropWebFrame').srcdoc = buildCombinedWebHtmlFromDict(propDict, null, false);
+    }
+  }
+
+  function openActionDestinationWindow(actionKey) {
+    const meta = ACTION_META[actionKey] || ACTION_META.fix;
+    destWinState.open = true;
+    destWinState.action = actionKey;
+    destWinState.beforeFiles = {};
+    destWinState.proposedFiles = {};
+    state.files.forEach((f) => {
+      destWinState.beforeFiles[f.name] = f.content;
+      destWinState.proposedFiles[f.name] = f.content;
+    });
+    destWinState.activeFile = state.active || [...state.files.keys()][0] || null;
+
+    $('cleanHeroCard')?.classList.add('hidden');
+    $('pmActionCardsGrid')?.classList.add('hidden');
+    $('archMetricsGrid')?.classList.add('hidden');
+    $('actionDestinationWindow')?.classList.remove('hidden');
+
+    if ($('actionDestTitle')) $('actionDestTitle').textContent = meta.title;
+    if ($('actionDestBadge')) $('actionDestBadge').textContent = meta.badge;
+    if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = 'Ready';
+    if ($('actionDestLog')) $('actionDestLog').textContent = `Opened ${meta.title}. Enter an optional prompt and click Run / Re-Run.`;
+    setDestTab('webview');
+  }
+
+  function closeActionDestinationWindow() {
+    destWinState.open = false;
+    $('actionDestinationWindow')?.classList.add('hidden');
+    $('cleanHeroCard')?.classList.remove('hidden');
+    $('pmActionCardsGrid')?.classList.remove('hidden');
+    $('archMetricsGrid')?.classList.remove('hidden');
+  }
+
+  async function runActionDestinationJob() {
+    const meta = ACTION_META[destWinState.action] || ACTION_META.fix;
+    const promptVal = ($('actionDestPromptInput')?.value || '').trim();
+    const instruction = destWinState.action === 'security'
+      ? (promptVal || 'Audit exposed secrets, unsafe DOM injection, path traversal, and missing input validation.')
+      : (promptVal || (destWinState.action === 'worldclass' ? 'Perform a comprehensive world-class UI, architecture, and reliability transformation.' : ''));
+
+    if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = 'Running...';
+    if ($('actionDestLog')) $('actionDestLog').textContent = `Running ${meta.title} (${meta.mode})...`;
+
+    syncEditor();
+    const filesPayload = {};
+    state.files.forEach((f) => { filesPayload[f.name] = f.content; });
+
+    try {
+      const res = await fetch('/debug/repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          files: filesPayload,
+          mode: meta.mode,
+          instruction: instruction || null,
+          repo_name: state.lastRepo?.label || state.projectName || 'Workspace Project',
+          apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+          geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const updates = data.updated_files && typeof data.updated_files === 'object' ? data.updated_files : {};
+      destWinState.proposedFiles = { ...filesPayload, ...updates };
+      destWinState.activeFile = Object.keys(updates)[0] || destWinState.activeFile;
+
+      const skipInfo = Array.isArray(data.skipped_files) && data.skipped_files.length
+        ? ` | Skipped: ${data.skipped_files.join(', ')}`
+        : '';
+      const rlInfo = data.rate_limited ? ` | 429: ${data.rate_limited}` : '';
+      if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = `${data.provider || 'local'}${skipInfo}${rlInfo}`;
+      if ($('actionDestLog')) {
+        $('actionDestLog').textContent =
+          `${data.summary || 'Completed.'}
+Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
+      }
+      renderActionDestinationContent();
+    } catch (err) {
+      if ($('actionDestTelemetry')) $('actionDestTelemetry').textContent = 'Error';
+      if ($('actionDestLog')) $('actionDestLog').textContent = err?.message || String(err);
+    }
+  }
+
+  function applyActionDestinationChanges() {
+    const meta = ACTION_META[destWinState.action] || ACTION_META.fix;
+    if (destWinState.activeFile && $('destCodeTextarea')) {
+      destWinState.proposedFiles[destWinState.activeFile] = $('destCodeTextarea').value;
+    }
+    const snap = new Map();
+    state.files.forEach((f, k) => snap.set(k, f.content));
+    destWinState.lastSnapshot = snap;
+
+    const nowIso = new Date().toISOString();
+    const applied = [];
+    Object.entries(destWinState.proposedFiles || {}).forEach(([path, newContent]) => {
+      const f = state.files.get(path);
+      if (f && f.content !== newContent) {
+        if (typeof pushFileCheckpoint === 'function') pushFileCheckpoint(f, meta.reason);
+        f.content = newContent;
+        f.dirty = f.content !== f.original;
+        f.changeReason = meta.reason;
+        f.updatedAt = nowIso;
+        applied.push(path);
+        if (state.active === path && state.editor) {
+          state.suppressChange = true;
+          state.editor.setValue(newContent);
+          state.suppressChange = false;
+        }
+      }
+    });
+    if (applied.length) {
+      recordProjectNotifications(applied.map((p) => ({ path: p, reason: meta.reason, detail: `${meta.reason} applied from destination window` })), meta.mode);
+      persistCurrentProject(true);
+      renderTabsAndFiles();
+      $('actionDestUndoBtn')?.classList.remove('hidden');
+      if ($('actionDestLog')) $('actionDestLog').textContent = `Applied ${applied.length} file(s): ${applied.join(', ')}`;
+    } else if ($('actionDestLog')) {
+      $('actionDestLog').textContent = 'No changed files to apply.';
+    }
+  }
+
   function setWorkGenerator(status, stepText, appendLine = '', isRunning = false) {
     const win = $('workGeneratorWindow');
     const badge = $('workGenStatusBadge');
@@ -769,6 +949,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     $('histNavAlertsBtn')?.classList.toggle('active', isAlerts);
     $('historySectionPane')?.classList.toggle('hidden', isAlerts);
     $('alertsSectionPane')?.classList.toggle('hidden', !isAlerts);
+    $('histProjectsDrawer')?.classList.toggle('hidden', isAlerts);
+    $('alertProjectsDrawer')?.classList.toggle('hidden', !isAlerts);
     if (isAlerts) {
       renderAlertsSection();
     } else {
@@ -987,6 +1169,64 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }
   }
 
+  const drawerState = {
+    histInfoOpen: false,
+    alertInfoOpen: false,
+    selectedAlertProjId: null,
+  };
+
+  function openHistoryBatchInfo(proj) {
+    if (!proj) return;
+    drawerState.histInfoOpen = true;
+    const panel = $('histInfoDestinationPage');
+    if (!panel) return;
+    panel.classList.remove('hidden');
+    if ($('histInfoTitle')) $('histInfoTitle').textContent = proj.lastRepo?.label || proj.name || 'Project';
+    const filesCnt = Object.keys(proj.files || {}).length;
+    const chCnt = (proj.changedAreas || []).length;
+    const notifCnt = (proj.notifications || []).length;
+    if ($('histInfoMeta')) {
+      $('histInfoMeta').innerHTML =
+        `<span class="ctx-badge">${filesCnt} files</span>` +
+        `<span class="ctx-badge opt">${chCnt} changed</span>` +
+        `<span class="ctx-badge">${notifCnt} updates</span>`;
+    }
+    const batches = (proj.changedAreas || []).slice(0, 8);
+    if ($('histInfoBatches')) {
+      $('histInfoBatches').innerHTML = batches.length
+        ? batches.map((b) =>
+            `<button type="button" class="hist-area-pill" data-hist-file="${esc(b.path)}">${classifyReasonBadge(b.reason || 'Edit')}<span>${esc(b.path)}</span></button>`
+          ).join('')
+        : '<span class="term-sub">No batch changes recorded for this project yet.</span>';
+    }
+  }
+
+  function openAlertBatchInfo(proj, alertsForProj) {
+    drawerState.alertInfoOpen = true;
+    const panel = $('alertInfoDestinationPage');
+    if (!panel) return;
+    panel.classList.remove('hidden');
+    const label = proj?.lastRepo?.label || proj?.name || state.projectName || 'Project';
+    if ($('alertInfoTitle')) $('alertInfoTitle').textContent = `${label} — Pending Alerts`;
+    const list = alertsForProj || [];
+    if ($('alertInfoMeta')) {
+      $('alertInfoMeta').innerHTML =
+        `<span class="ctx-badge sec">${list.length} pending</span>` +
+        `<span class="ctx-badge">${Object.keys(proj?.files || {}).length} files</span>`;
+    }
+    if ($('alertInfoBatches')) {
+      $('alertInfoBatches').innerHTML = list.length
+        ? list.map((a) =>
+            `<button type="button" class="hist-area-pill ${a.id === state.selectedAlertId ? 'active' : ''}" data-inspect-alert="${esc(a.id)}">` +
+            `<span>${esc(a.targetPath || a.title)}</span></button>`
+          ).join('')
+        : '<span class="term-sub">No pending alerts in this project batch.</span>';
+    }
+    const hasPending = list.length > 0;
+    if ($('alertInfoApproveBtn')) $('alertInfoApproveBtn').disabled = !hasPending;
+    if ($('alertInfoDismissBtn')) $('alertInfoDismissBtn').disabled = !hasPending;
+  }
+
   function renderHistoryView() {
     persistCurrentProject(true);
     const projects = getDeduplicatedProjects();
@@ -1006,12 +1246,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     $('historyProjectList').innerHTML = projects.map((p) => {
       const chCount = (p.changedAreas || []).length;
       const fCount = Object.keys(p.files || {}).length;
+      const nCount = (p.notifications || []).length;
       const isCurrent = p.id === selectedProj.id;
-      return `<button type="button" class="history-proj-item ${isCurrent ? 'active' : ''}" data-hist-proj="${esc(p.id)}">` +
-        `<strong>${esc(p.name)}</strong>` +
-        `<small>${fCount} files • ${chCount} changed</small>` +
+      return `<button type="button" class="proj-batch-card ${isCurrent ? 'active' : ''}" data-hist-proj="${esc(p.id)}" data-open-hist-info="${esc(p.id)}">` +
+        `<div class="proj-batch-top"><strong>${esc(p.name)}</strong><span class="term-sub">${fCount}f</span></div>` +
+        `<div class="proj-batch-badges"><span class="ctx-badge opt">${chCount} chg</span><span class="ctx-badge">${nCount} log</span></div>` +
         `</button>`;
     }).join('');
+
+    if ($('alertProjectCount')) $('alertProjectCount').textContent = String(projects.length);
+    if ($('alertProjectList')) {
+      $('alertProjectList').innerHTML = projects.map((p) => {
+        const pAlerts = (state.pendingAlerts || []).filter((a) => a.projectId === p.id || a.projectLabel === (p.lastRepo?.label || p.name));
+        const isSel = (drawerState.selectedAlertProjId || selectedProj.id) === p.id;
+        return `<button type="button" class="proj-batch-card ${isSel ? 'active' : ''}" data-alert-proj="${esc(p.id)}">` +
+          `<div class="proj-batch-top"><strong>${esc(p.name)}</strong><span class="ctx-badge sec">${pAlerts.length}</span></div>` +
+          `<div class="proj-batch-badges"><span class="term-sub">${esc(p.lastRepo?.label || 'Local')}</span></div>` +
+          `</button>`;
+      }).join('');
+    }
 
     if ($('historySelectedProjTitle')) {
       $('historySelectedProjTitle').textContent = selectedProj.lastRepo?.label || selectedProj.name;
@@ -2218,6 +2471,22 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       const fileItem = e.target.closest('[data-file-item]');
       if (fileItem) activateFile(fileItem.dataset.fileItem);
 
+      const openActWin = e.target.closest('[data-open-action-win]')?.dataset.openActionWin;
+      if (openActWin) {
+        openActionDestinationWindow(openActWin);
+        return;
+      }
+      const destTab = e.target.closest('[data-dest-tab]')?.dataset.destTab;
+      if (destTab) {
+        setDestTab(destTab);
+        return;
+      }
+      const destPreset = e.target.closest('[data-dest-preset]')?.dataset.destPreset;
+      if (destPreset && $('actionDestPromptInput')) {
+        const cur = $('actionDestPromptInput').value.trim();
+        $('actionDestPromptInput').value = cur ? `${cur} ${destPreset}` : destPreset;
+        return;
+      }
       const studioViewBtn = e.target.closest('[data-studio-view]');
       if (studioViewBtn) {
         setStudioView(studioViewBtn.dataset.studioView);
@@ -2247,6 +2516,19 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         historyUiState.selectedProjectId = histProjBtn.dataset.histProj;
         historyUiState.selectedFilePath = null;
         renderHistoryView();
+        const store = readSavedProjects();
+        openHistoryBatchInfo(store[historyUiState.selectedProjectId]);
+      }
+      const alertProjBtn = e.target.closest('[data-alert-proj]');
+      if (alertProjBtn) {
+        const pid = alertProjBtn.dataset.alertProj;
+        drawerState.selectedAlertProjId = pid;
+        historyUiState.selectedProjectId = pid;
+        renderAlertsSection();
+        const store = readSavedProjects();
+        const proj = store[pid];
+        const pAlerts = (state.pendingAlerts || []).filter((a) => a.projectId === pid || a.projectLabel === (proj?.lastRepo?.label || proj?.name));
+        openAlertBatchInfo(proj, pAlerts);
       }
 
       const histFileBtn = e.target.closest('[data-hist-file]');
@@ -2351,6 +2633,32 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('studioQuickTransformBtn')) $('studioQuickTransformBtn').onclick = () => runRepoAction('transform');
     if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal(true);
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
+    if ($('backToPmBtn')) $('backToPmBtn').onclick = () => closeActionDestinationWindow();
+    if ($('actionDestRunBtn')) $('actionDestRunBtn').onclick = () => runActionDestinationJob();
+    if ($('actionDestApplyBtn')) $('actionDestApplyBtn').onclick = () => applyActionDestinationChanges();
+    if ($('actionDestUndoBtn')) {
+      $('actionDestUndoBtn').onclick = () => {
+        if (!destWinState.lastSnapshot) return;
+        destWinState.lastSnapshot.forEach((oldVal, k) => {
+          const f = state.files.get(k);
+          if (f) {
+            f.content = oldVal;
+            f.dirty = f.content !== f.original;
+          }
+        });
+        destWinState.lastSnapshot = null;
+        $('actionDestUndoBtn')?.classList.add('hidden');
+        persistCurrentProject(true);
+        renderTabsAndFiles();
+        if ($('actionDestLog')) $('actionDestLog').textContent = 'Reverted last applied destination changes.';
+      };
+    }
+    if ($('destFileSelect')) {
+      $('destFileSelect').onchange = (e) => {
+        destWinState.activeFile = e.target.value || null;
+        renderActionDestinationContent();
+      };
+    }
     if ($('clearWorkGenBtn')) {
       $('clearWorkGenBtn').onclick = () => {
         const logEl = $('workGenLog');
@@ -2425,6 +2733,54 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         updateDiffBadgeCount();
         renderAlertsSection();
       };
+    }
+    if ($('toggleHistProjDrawerBtn')) {
+      $('toggleHistProjDrawerBtn').onclick = () => {
+        const wrap = $('histProjectsDrawer');
+        if (!wrap) return;
+        const collapsed = wrap.classList.toggle('collapsed');
+        $('toggleHistProjDrawerBtn').setAttribute('aria-expanded', String(!collapsed));
+        const tw = $('toggleHistProjDrawerBtn').querySelector('.twisty');
+        if (tw) tw.textContent = collapsed ? '▸' : '▾';
+      };
+    }
+    if ($('toggleAlertProjDrawerBtn')) {
+      $('toggleAlertProjDrawerBtn').onclick = () => {
+        const wrap = $('alertProjectsDrawer');
+        if (!wrap) return;
+        const collapsed = wrap.classList.toggle('collapsed');
+        $('toggleAlertProjDrawerBtn').setAttribute('aria-expanded', String(!collapsed));
+        const tw = $('toggleAlertProjDrawerBtn').querySelector('.twisty');
+        if (tw) tw.textContent = collapsed ? '▸' : '▾';
+      };
+    }
+    if ($('openHistProjectsDrawerBtn')) {
+      $('openHistProjectsDrawerBtn').onclick = () => {
+        $('histProjectsDrawer')?.classList.toggle('collapsed');
+      };
+    }
+    if ($('openAlertProjectsDrawerBtn')) {
+      $('openAlertProjectsDrawerBtn').onclick = () => {
+        $('alertProjectsDrawer')?.classList.toggle('collapsed');
+      };
+    }
+    if ($('closeHistInfoPageBtn')) {
+      $('closeHistInfoPageBtn').onclick = () => {
+        drawerState.histInfoOpen = false;
+        $('histInfoDestinationPage')?.classList.add('hidden');
+      };
+    }
+    if ($('closeAlertInfoPageBtn')) {
+      $('closeAlertInfoPageBtn').onclick = () => {
+        drawerState.alertInfoOpen = false;
+        $('alertInfoDestinationPage')?.classList.add('hidden');
+      };
+    }
+    if ($('alertInfoApproveBtn')) {
+      $('alertInfoApproveBtn').onclick = () => $('alertApproveBtn')?.click();
+    }
+    if ($('alertInfoDismissBtn')) {
+      $('alertInfoDismissBtn').onclick = () => $('alertDismissBtn')?.click();
     }
     if ($('histOpenInEditorBtn')) {
       $('histOpenInEditorBtn').onclick = () => {
