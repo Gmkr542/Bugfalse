@@ -42,6 +42,18 @@
         </div>
 
         <div class="nav-right">
+          <select id="studioRoleSelect" class="studio-role-select" title="Studio Persona" aria-label="Studio Role">
+            <option value="autopilot">Studio: Hands-Free Autopilot</option>
+            <option value="creator">Creator</option>
+            <option value="designer">Designer</option>
+            <option value="fixer">Fixer</option>
+            <option value="improver">Improver</option>
+            <option value="optimizer">Optimizer</option>
+          </select>
+          <button type="button" id="handsFreeBtn" class="handsfree-pill active" title="Toggle Hands-Free Auto-Fix & Contextual Suggestions" aria-pressed="true">
+            <span class="hf-dot" aria-hidden="true"></span>
+            <span id="handsFreeLabel">Hands-Free: ON</span>
+          </button>
           <span id="aiAvailabilityBadge" class="ai-status-pill checking" title="AI Provider Availability">
             <i class="status-dot" aria-hidden="true"></i>
             <span id="aiAvailabilityText">Checking AI...</span>
@@ -80,10 +92,14 @@
       <button type="button" data-cmd="clear-terminal" role="menuitem">Clear AI Terminal</button>
     </div>
 
-    <!-- Dropdown: AI (One-Click Overall Project + Active File) -->
+    <!-- Dropdown: AI (Hands-Free Studio Roles + One-Click Actions) -->
     <div id="aiMenu" class="menu-dropdown hidden" role="menu">
-      <button type="button" data-cmd="new-project-ai" role="menuitem">Generate Full Project from Idea...</button>
-      <button type="button" data-repo-ai="transform" role="menuitem">World-Class Transformation</button>
+      <button type="button" data-cmd="run-autopilot" role="menuitem">Run Full Studio Autopilot (Fix → Design → Optimize)</button>
+      <button type="button" data-cmd="suggest-now" role="menuitem">Analyze &amp; Show Contextual Suggestions...</button>
+      <button type="button" data-cmd="toggle-handsfree" role="menuitem">Toggle Hands-Free Auto-Fix &amp; Suggestions</button>
+      <div class="menu-sep"></div>
+      <button type="button" data-cmd="new-project-ai" role="menuitem">[Creator] Generate Full Project from Idea...</button>
+      <button type="button" data-repo-ai="transform" role="menuitem">[Designer] World-Class Transformation</button>
       <button type="button" data-repo-ai="improve" role="menuitem">Improve Overall Project</button>
       <button type="button" data-repo-ai="fix" role="menuitem">Fix Project Bugs</button>
       <button type="button" data-repo-ai="update" role="menuitem">Custom Project Update...</button>
@@ -151,9 +167,9 @@
               <h2>BugFalse AI Project Workspace</h2>
               <p>Create a new project from an idea, import a GitHub repository, and apply one-click World-Class Transformations.</p>
               <div class="start-actions">
-                <button id="startNewProjectBtn" class="btn primary" type="button">New Project</button>
-                <button id="startGithubBtn" class="btn" type="button">Import GitHub Repo URL</button>
-                <button id="startImportBtn" class="btn" type="button">Import Local Files</button>
+                <button id="startNewProjectBtn" class="btn primary" type="button">Create Project with AI</button>
+                <button id="startGithubBtn" class="btn" type="button">Import GitHub Repo (Auto-Fix)</button>
+                <button id="startImportBtn" class="btn" type="button">Import Local Files (Auto-Fix)</button>
               </div>
             </div>
           </div>
@@ -304,12 +320,16 @@
         <button type="button" data-close="settingsModal">×</button>
       </div>
       <label class="switch-row">
-        <input id="toggleAutoFix" type="checkbox">
-        <span><strong>Auto-Fix</strong> — Automatically fix errors when code runs or fails</span>
+        <input id="toggleHandsFree" type="checkbox" checked>
+        <span><strong>Hands-Free Studio Mode</strong> — Auto-fix bugs on import/typing/paste &amp; prompt contextual upgrades</span>
+      </label>
+      <label class="switch-row">
+        <input id="toggleAutoFix" type="checkbox" checked>
+        <span><strong>Auto-Fix on Run/Paste/Import</strong> — Automatically repair errors without manual triggers</span>
       </label>
       <label class="switch-row">
         <input id="toggleAutoImprove" type="checkbox">
-        <span><strong>Auto-Improve</strong> — Automatically optimize &amp; clean code on save</span>
+        <span><strong>Auto-Improve on Save</strong> — Automatically optimize &amp; clean code when saving</span>
       </label>
       <label class="switch-row">
         <input id="toggleAutoFetch" type="checkbox" checked>
@@ -373,6 +393,23 @@
         <input id="renameFileInput" type="text">
       </label>
       <button id="confirmRenameBtn" class="btn primary full" style="margin-top:10px" type="button">Rename</button>
+    </div>
+  </div>
+
+  <!-- Modal: Hands-Free Contextual Suggestion Confirmation Dialog -->
+  <div id="suggestionConfirmModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="width:min(460px, 94vw)">
+      <div class="modal-head">
+        <strong id="suggestionModalTitle">Hands-Free Studio Suggestion</strong>
+        <button type="button" data-close="suggestionConfirmModal">×</button>
+      </div>
+      <div id="suggestionBadgeRow" style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"></div>
+      <p id="suggestionSummaryText" style="margin:0 0 8px;color:var(--text);font-size:12px;line-height:1.5"></p>
+      <div id="suggestionDetailsList" style="max-height:160px;overflow:auto;margin-bottom:12px;padding:8px 10px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);font:11px/1.5 var(--mono);color:var(--muted)"></div>
+      <div class="field-row" style="grid-template-columns:1fr 1.4fr">
+        <button id="dismissSuggestionBtn" class="btn" type="button">Skip for Now</button>
+        <button id="proceedSuggestionBtn" class="btn primary" type="button">Proceed &amp; Apply</button>
+      </div>
     </div>
   </div>
 

@@ -404,3 +404,61 @@ button { border: 0; background: transparent; cursor: pointer; }
   flex: none;
   opacity: 0.85;
 }
+
+
+/* ── Hands-Free Studio Controls ── */
+.studio-role-select {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+.studio-role-select:hover, .studio-role-select:focus {
+  border-color: var(--accent);
+}
+.handsfree-pill {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: all 0.15s ease;
+}
+.handsfree-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.handsfree-pill .hf-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.handsfree-pill.active {
+  background: rgba(85, 209, 135, 0.12);
+  border-color: rgba(85, 209, 135, 0.4);
+  color: var(--good);
+}
+.handsfree-pill.active .hf-dot {
+  background: var(--good);
+}
+.sug-tag {
+  font: 10px var(--mono);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(138, 180, 255, 0.14);
+  color: var(--accent);
+  border: 1px solid rgba(138, 180, 255, 0.3);
+}

@@ -26,6 +26,11 @@ print(calculate_total([]))
 `;
 
   const TERMINAL_COMMANDS = [
+    { cmd: '/autopilot', desc: '[Hands-Free Studio] Fix Bugs -> Design UI -> Optimize -> ZIP' },
+    { cmd: '/suggest', desc: '[Hands-Free Studio] Analyze & propose contextual upgrade dialog' },
+    { cmd: '/create ', desc: '[Creator] Generate full project from idea + auto-polish' },
+    { cmd: '/design', desc: '[Designer] World-Class UI/UX & responsive design transformation' },
+    { cmd: '/optimize', desc: '[Optimizer] Performance, caching & code optimization' },
     { cmd: '/transform', desc: '[Project] World-Class Transformation across entire project' },
     { cmd: '/project-improve', desc: '[Project] Improve code quality & structure across project' },
     { cmd: '/project-fix', desc: '[Project] Fix cross-file bugs & imports across project' },
@@ -48,11 +53,17 @@ print(calculate_total([]))
     editor: null,
     monaco: null,
     theme: localStorage.getItem('bf-theme') || 'dark',
-    autoFix: localStorage.getItem('bf-autofix') === '1',
+    handsFree: localStorage.getItem('bf-handsfree') !== '0',
+    autoFix: localStorage.getItem('bf-autofix') !== '0',
     autoImprove: localStorage.getItem('bf-autoimprove') === '1',
     autoFetch: localStorage.getItem('bf-autofetch') !== '0',
     livePreview: localStorage.getItem('bf-livepreview') !== '0',
     minimap: localStorage.getItem('bf-minimap') !== '0',
+    studioRole: localStorage.getItem('bf-studiorole') || 'autopilot',
+    pendingSuggestion: null,
+    lastAutoCheckedHash: new Map(),
+    liveAutoFixTimer: null,
+    localBatchTimer: null,
     aiAvailable: false,
     previousCode: null,
     previousRepoSnapshot: null,
@@ -184,6 +195,198 @@ print(calculate_total([]))
       updateLayoutState();
     }
     persistCurrentProject();
+  }
+
+  // ── Hands-Free Autonomous Debugger, Contextual Suggester & Studio Pipeline ──
+  function updateHandsFreeUi() {
+    const btn = $('handsFreeBtn');
+    const lbl = $('handsFreeLabel');
+    const chk = $('toggleHandsFree');
+    if (btn) {
+      btn.classList.toggle('active', state.handsFree);
+      btn.setAttribute('aria-pressed', state.handsFree ? 'true' : 'false');
+    }
+    if (lbl) lbl.textContent = state.handsFree ? 'Hands-Free: ON' : 'Hands-Free: OFF';
+    if (chk) chk.checked = state.handsFree;
+  }
+
+  function toggleHandsFree(forceVal = null) {
+    state.handsFree = forceVal !== null ? Boolean(forceVal) : !state.handsFree;
+    localStorage.setItem('bf-handsfree', state.handsFree ? '1' : '0');
+    updateHandsFreeUi();
+    showTerminal();
+    logTerminal(
+      state.handsFree
+        ? 'Hands-Free Studio ON: Repos and pasted/edited code will auto-fix bugs and surface contextual upgrade dialogs.'
+        : 'Hands-Free Studio OFF: Manual mode active.',
+      'sys'
+    );
+  }
+
+  function showSuggestionDialog({ title, tags = [], summary, bullets = [], proceedLabel = 'Proceed & Apply', onProceed }) {
+    state.pendingSuggestion = onProceed;
+    $('suggestionModalTitle').textContent = title || 'Hands-Free Studio Suggestion';
+    $('suggestionBadgeRow').innerHTML = tags.map((t) => `<span class="sug-tag">${esc(t)}</span>`).join('');
+    $('suggestionSummaryText').textContent = summary || '';
+    $('suggestionDetailsList').innerHTML = bullets.length
+      ? bullets.map((b) => `<div>• ${esc(b)}</div>`).join('')
+      : '<div>Ready to apply recommended upgrade across your workspace.</div>';
+    $('proceedSuggestionBtn').textContent = proceedLabel;
+    $('suggestionConfirmModal').classList.remove('hidden');
+  }
+
+  async function triggerHandsFreeRepoOnboarding(sourceLabel = 'repository') {
+    if (!state.handsFree || !state.files.size) return;
+    showTerminal();
+    logTerminal(`⚡ Hands-Free Studio: Auto-scanning ${sourceLabel} (${state.files.size} files) for bugs & broken imports...`, 'ai');
+
+    // Step 1: Automatically fix all project bugs right after loading
+    await runRepoAction('fix', `Automatically audit and fix cross-file bugs, syntax issues, broken imports, and runtime edge cases in ${sourceLabel}.`);
+
+    // Step 2: Analyze project contextually & propose tailored upgrade dialog box
+    await proposeContextualProjectUpgrade(sourceLabel);
+  }
+
+  async function proposeContextualProjectUpgrade(contextLabel = 'project') {
+    if (!state.files.size) return;
+    syncEditor();
+    const filesPayload = {};
+    state.files.forEach((f) => { filesPayload[f.name] = f.content; });
+    const repoLabel = state.lastRepo?.label || state.projectName || contextLabel;
+
+    try {
+      const res = await fetch('/debug/repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          files: filesPayload,
+          mode: 'overview',
+          repo_name: repoLabel,
+          apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+          geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) return;
+
+      const hasWeb = [...state.files.values()].some((f) => ['html', 'css', 'javascript'].includes(f.language));
+      const role = state.studioRole || 'autopilot';
+      const recs = Array.isArray(data.recommendations) && data.recommendations.length
+        ? data.recommendations.slice(0, 5)
+        : [
+            hasWeb
+              ? 'Elevate UI/UX with a cohesive responsive design system, accessible semantics, and client-side validation'
+              : 'Refactor modules for cleaner separation of concerns, type safety, and input validation',
+            'Harden async error handling, edge-case guards, and performance optimization',
+          ];
+
+      const actionMode = role === 'optimizer' || role === 'improver' ? 'improve' : 'transform';
+      const roleTitle = {
+        autopilot: 'Hands-Free Studio: Recommended Project Transformation',
+        creator: 'Creator Studio: Expand & Polish Project',
+        designer: 'Designer Studio: World-Class UI/UX Upgrade',
+        fixer: 'Fixer Studio: Deep Reliability Hardening',
+        improver: 'Improver Studio: Architecture & Code Refactor',
+        optimizer: 'Optimizer Studio: Performance & Efficiency Upgrade',
+      }[role] || 'Hands-Free Studio Suggestion';
+
+      showSuggestionDialog({
+        title: roleTitle,
+        tags: [repoLabel, hasWeb ? 'Full-Stack / Web UI' : 'Codebase', `${state.files.size} files`],
+        summary: data.summary || `Contextual analysis complete for ${repoLabel}. Proceed with the recommended transformation?`,
+        bullets: recs,
+        proceedLabel: role === 'autopilot' ? 'Proceed: Transform & Optimize' : 'Proceed & Apply Upgrade',
+        onProceed: async () => {
+          const customFocus = recs.join('; ');
+          await runRepoAction(actionMode, `Apply these contextual improvements: ${customFocus}`);
+          if (role === 'autopilot') {
+            openDownloadZipModal();
+          }
+        },
+      });
+    } catch {
+      // Ignore silent suggestion fetch errors
+    }
+  }
+
+  function scheduleLiveHandsFreeCheck(isLargePaste = false) {
+    clearTimeout(state.liveAutoFixTimer);
+    if (!state.handsFree || !state.autoFix) return;
+    const f = current();
+    if (!f || !f.content.trim()) return;
+
+    const delay = isLargePaste ? 650 : 2200;
+    state.liveAutoFixTimer = setTimeout(async () => {
+      const activeFile = current();
+      if (!activeFile || state.busyAi) return;
+      syncEditor();
+      const snapshot = activeFile.content;
+      if (!snapshot.trim() || state.lastAutoCheckedHash.get(activeFile.name) === snapshot) return;
+      state.lastAutoCheckedHash.set(activeFile.name, snapshot);
+
+      try {
+        const res = await fetch('/debug/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: snapshot,
+            filename: activeFile.name,
+            language: activeFile.language,
+            mode: 'analyze',
+            apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+            geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) return;
+
+        const errors = (data.issues || []).filter((i) => (i.severity || '').toLowerCase() === 'error');
+        if (errors.length > 0) {
+          showTerminal();
+          logTerminal(`⚡ Hands-Free Auto-Fix detected ${errors.length} error(s) in ${activeFile.name} — repairing automatically...`, 'ai');
+          await runAiAction('fix', `Fix these detected errors automatically:
+${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('
+')}`);
+          const updated = current();
+          if (updated) state.lastAutoCheckedHash.set(updated.name, updated.content);
+        } else if (isLargePaste && data.improvements?.length) {
+          // On large paste with clean syntax, offer a logical improvement confirmation dialog
+          showSuggestionDialog({
+            title: `Contextual Improvements for ${activeFile.name}`,
+            tags: [activeFile.language.toUpperCase(), 'Pasted Code'],
+            summary: data.analysis || `Detected ${data.improvements.length} contextual improvement(s) for ${activeFile.name}.`,
+            bullets: data.improvements.slice(0, 5).map((x) => (typeof x === 'string' ? x : JSON.stringify(x))),
+            proceedLabel: 'Proceed & Improve File',
+            onProceed: async () => {
+              await runAiAction('improve', `Apply these improvements: ${data.improvements.slice(0, 4).join('; ')}`);
+            },
+          });
+        }
+      } catch {
+        // Silent background check
+      }
+    }, delay);
+  }
+
+  async function runHandsFreeAutopilot(customGoal = '') {
+    showTerminal();
+    if (!state.files.size) {
+      const idea = customGoal || 'Build a modern, responsive, production-ready web application with clean architecture and error handling';
+      logTerminal(`⚡ Studio Autopilot [Creator]: Generating project from "${idea}"...`, 'ai');
+      startNewProject('studio-autopilot-app');
+      await runRepoAction('generate', idea);
+      if (state.files.size) {
+        await runRepoAction('transform', 'Apply world-class UI/UX polish, accessibility, validation, and performance optimization.');
+      }
+      openDownloadZipModal();
+      return;
+    }
+
+    logTerminal('⚡ Studio Autopilot: Step 1/3 (Bug Fixer) → Step 2/3 (Designer) → Step 3/3 (Optimizer)...', 'ai');
+    await runRepoAction('fix', customGoal || 'Fix cross-file bugs, broken imports, syntax errors, and edge cases.');
+    await runRepoAction('transform', customGoal || 'Elevate UI/UX polish, responsive design, modularity, and error handling.');
+    await runRepoAction('improve', 'Optimize runtime performance, remove dead code, and strengthen structure.');
+    openDownloadZipModal();
   }
 
   function openDownloadZipModal() {
@@ -645,6 +848,9 @@ print(calculate_total([]))
         modalStatus.className = 'modal-msg ok';
       }
       $('githubModal').classList.add('hidden');
+      if (state.handsFree) {
+        await triggerHandsFreeRepoOnboarding(`${data.owner}/${data.repo}@${data.branch}`);
+      }
     } catch (err) {
       const msg = err?.message || String(err);
       logTerminal(`GitHub Error: ${msg}`, 'err');
@@ -907,6 +1113,25 @@ print(calculate_total([]))
       $('terminalLog').innerHTML = '';
       return;
     }
+    if (text === '/autopilot' || text.startsWith('/autopilot ')) {
+      return runHandsFreeAutopilot(text.slice(10).trim());
+    }
+    if (text === '/suggest') {
+      return proposeContextualProjectUpgrade();
+    }
+    if (text.startsWith('/create ')) {
+      const idea = text.slice(8).trim();
+      startNewProject('ai-created-project');
+      await runRepoAction('generate', idea);
+      if (state.handsFree && state.files.size) await proposeContextualProjectUpgrade('generated project');
+      return;
+    }
+    if (text === '/design' || text.startsWith('/design ')) {
+      return runRepoAction('transform', text.slice(7).trim());
+    }
+    if (text === '/optimize' || text.startsWith('/optimize ')) {
+      return runRepoAction('improve', `Optimize performance, resource usage, and modularity: ${text.slice(9).trim()}`);
+    }
     if (text === '/transform') return runRepoAction('transform');
     if (text === '/project-improve') return runRepoAction('improve');
     if (text === '/project-fix') return runRepoAction('fix');
@@ -968,10 +1193,12 @@ print(calculate_total([]))
       getModel: () => null,
       updateOptions: () => {},
     };
-    ta.addEventListener('input', () => {
+    ta.addEventListener('input', (ev) => {
       if (state.suppressChange || !state.active) return;
+      const isLargePaste = ev?.inputType === 'insertFromPaste' || (ev?.data && ev.data.length > 120);
       syncEditor();
       scheduleAutoFetchContext();
+      scheduleLiveHandsFreeCheck(Boolean(isLargePaste));
       if (state.livePreview && isWebWorkspace()) {
         clearTimeout(state.previewTimer);
         state.previewTimer = setTimeout(refreshPreview, 400);
@@ -1008,10 +1235,13 @@ print(calculate_total([]))
           tabSize: 4,
         });
 
-        state.editor.onDidChangeModelContent(() => {
+        state.editor.onDidChangeModelContent((ev) => {
           if (state.suppressChange || !state.active) return;
+          const insertedLen = (ev?.changes || []).reduce((acc, c) => acc + (c.text ? c.text.length : 0), 0);
+          const isLargePaste = insertedLen > 120;
           syncEditor();
           scheduleAutoFetchContext();
+          scheduleLiveHandsFreeCheck(isLargePaste);
           if (state.livePreview && isWebWorkspace()) {
             clearTimeout(state.previewTimer);
             state.previewTimer = setTimeout(refreshPreview, 400);
@@ -1044,6 +1274,7 @@ print(calculate_total([]))
 
   function init() {
     document.body.classList.toggle('light', state.theme === 'light');
+    updateHandsFreeUi();
     refreshAiAvailability();
 
     if ($('folderNavBtn')) {
@@ -1095,6 +1326,9 @@ print(calculate_total([]))
     document.addEventListener('click', async (e) => {
       const cmd = e.target.closest('[data-cmd]')?.dataset.cmd;
       if (cmd) {
+        if (cmd === 'run-autopilot') await runHandsFreeAutopilot();
+        if (cmd === 'suggest-now') await proposeContextualProjectUpgrade();
+        if (cmd === 'toggle-handsfree') toggleHandsFree();
         if (cmd === 'new-project' || cmd === 'new-project-ai') {
           $('newProjectNameInput').value = '';
           $('newProjectPromptInput').value = '';
@@ -1240,6 +1474,36 @@ print(calculate_total([]))
     });
 
     // Empty Overlay & Drawer Buttons
+    if ($('handsFreeBtn')) {
+      $('handsFreeBtn').onclick = () => toggleHandsFree();
+    }
+    if ($('studioRoleSelect')) {
+      $('studioRoleSelect').value = state.studioRole;
+      $('studioRoleSelect').onchange = (e) => {
+        state.studioRole = e.target.value;
+        localStorage.setItem('bf-studiorole', state.studioRole);
+        showTerminal();
+        logTerminal(`Studio Persona set to: ${e.target.options[e.target.selectedIndex].text}`, 'sys');
+      };
+    }
+    if ($('toggleHandsFree')) {
+      $('toggleHandsFree').checked = state.handsFree;
+      $('toggleHandsFree').onchange = (e) => toggleHandsFree(e.target.checked);
+    }
+    if ($('dismissSuggestionBtn')) {
+      $('dismissSuggestionBtn').onclick = () => {
+        state.pendingSuggestion = null;
+        $('suggestionConfirmModal').classList.add('hidden');
+      };
+    }
+    if ($('proceedSuggestionBtn')) {
+      $('proceedSuggestionBtn').onclick = async () => {
+        const fn = state.pendingSuggestion;
+        state.pendingSuggestion = null;
+        $('suggestionConfirmModal').classList.add('hidden');
+        if (typeof fn === 'function') await fn();
+      };
+    }
     $('startNewProjectBtn').onclick = () => { $('newProjectModal').classList.remove('hidden'); $('newProjectNameInput').focus(); };
     $('startImportBtn').onclick = () => $('fileInput').click();
     $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
@@ -1267,12 +1531,15 @@ print(calculate_total([]))
       $('newProjectModal').classList.add('hidden');
       startNewProject(name, { 'main.py': SAMPLE_CODE });
     };
-    $('generateAiProjectBtn').onclick = () => {
+    $('generateAiProjectBtn').onclick = async () => {
       const name = $('newProjectNameInput').value.trim() || 'ai-project';
       const prompt = $('newProjectPromptInput').value.trim();
       $('newProjectModal').classList.add('hidden');
       startNewProject(name);
-      runRepoAction('generate', prompt);
+      await runRepoAction('generate', prompt);
+      if (state.handsFree && state.files.size) {
+        await proposeContextualProjectUpgrade(name);
+      }
     };
 
     // Terminal Controls
@@ -1510,10 +1777,21 @@ print(calculate_total([]))
 
     // File Upload & Drag-and-Drop
     const loadFiles = (list) => {
-      [...list].forEach((file) => {
-        if (file.size > 3 * 1024 * 1024) return;
+      const items = [...list].filter((f) => f.size <= 3 * 1024 * 1024);
+      if (!items.length) return;
+      let loaded = 0;
+      items.forEach((file) => {
         const r = new FileReader();
-        r.onload = () => openFile(file.webkitRelativePath || file.name, r.result || '');
+        r.onload = () => {
+          openFile(file.webkitRelativePath || file.name, r.result || '');
+          loaded += 1;
+          if (loaded === items.length && state.handsFree) {
+            clearTimeout(state.localBatchTimer);
+            state.localBatchTimer = setTimeout(() => {
+              triggerHandsFreeRepoOnboarding(`${items.length} imported file(s)`);
+            }, 400);
+          }
+        };
         r.readAsText(file);
       });
     };
