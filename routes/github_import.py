@@ -119,23 +119,48 @@ def import_github_repo(payload: GitHubImportRequest):
         repo_res = session.get(f"https://api.github.com/repos/{owner}/{repo}", headers=headers, timeout=15)
         if repo_res.status_code == 404:
             raise HTTPException(status_code=404, detail=f"Repository '{owner}/{repo}' not found or is private.")
+
         if repo_res.status_code == 403:
-            raise HTTPException(status_code=429, detail="GitHub API rate limit exceeded. Configure GITHUB_TOKEN or retry later.")
-        if not repo_res.ok:
-            raise HTTPException(status_code=502, detail=f"GitHub API error ({repo_res.status_code}).")
+            # Fallback to direct public archive URL without api.github.com quota
+            candidate_branches = [branch] if branch else ["main", "master"]
+            zip_res = None
+            target_branch = candidate_branches[0]
+            for br in candidate_branches:
+                direct = session.get(
+                    f"https://github.com/{owner}/{repo}/archive/refs/heads/{br}.zip",
+                    headers={"User-Agent": "BugFalse/9.0"},
+                    timeout=25,
+                )
+                if direct.ok and getattr(direct, "content", None) and zipfile.is_zipfile(io.BytesIO(direct.content)):
+                    zip_res = direct
+                    target_branch = br
+                    break
+            if zip_res is None:
+                raise HTTPException(status_code=429, detail="GitHub API rate limit exceeded. Configure GITHUB_TOKEN or retry later.")
+        else:
+            if not repo_res.ok:
+                raise HTTPException(status_code=502, detail=f"GitHub API error ({repo_res.status_code}).")
 
-        default_branch = repo_res.json().get("default_branch") or "main"
-        target_branch = branch or default_branch
+            default_branch = repo_res.json().get("default_branch") or "main"
+            target_branch = branch or default_branch
 
-        zip_res = session.get(
-            f"https://api.github.com/repos/{owner}/{repo}/zipball/{target_branch}",
-            headers=headers,
-            timeout=25,
-        )
-        if zip_res.status_code == 404:
-            raise HTTPException(status_code=404, detail=f"Branch '{target_branch}' not found in '{owner}/{repo}'.")
-        if zip_res.status_code == 403:
-            raise HTTPException(status_code=429, detail="GitHub API rate limit exceeded while downloading archive.")
+            zip_res = session.get(
+                f"https://api.github.com/repos/{owner}/{repo}/zipball/{target_branch}",
+                headers=headers,
+                timeout=25,
+            )
+            if zip_res.status_code == 404:
+                raise HTTPException(status_code=404, detail=f"Branch '{target_branch}' not found in '{owner}/{repo}'.")
+            if zip_res.status_code == 403:
+                direct = session.get(
+                    f"https://github.com/{owner}/{repo}/archive/refs/heads/{target_branch}.zip",
+                    headers={"User-Agent": "BugFalse/9.0"},
+                    timeout=25,
+                )
+                if direct.ok and getattr(direct, "content", None) and zipfile.is_zipfile(io.BytesIO(direct.content)):
+                    zip_res = direct
+                else:
+                    raise HTTPException(status_code=429, detail="GitHub API rate limit exceeded while downloading archive.")
 
         if zip_res.ok and getattr(zip_res, "content", None) and zipfile.is_zipfile(io.BytesIO(zip_res.content)):
             imported_files: dict[str, str] = {}
