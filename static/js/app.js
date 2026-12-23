@@ -248,6 +248,7 @@ print(calculate_total([]))
 
   // ── Hands-Free Autonomous Debugger, Contextual Suggester & Studio Pipeline ──
   function updateHandsFreeUi() {
+    const btn = $('handsFreeBtn') || document.querySelector('[data-cmd="toggle-handsfree"]');
     const lbl = $('handsFreeLabel');
     const chk = $('toggleHandsFree');
     if (btn) {
