@@ -186,6 +186,44 @@ print(calculate_total([]))
     persistCurrentProject();
   }
 
+  function openDownloadZipModal() {
+    if (!state.files.size) {
+      showTerminal();
+      logTerminal('No project files open to export as ZIP.', 'err');
+      return;
+    }
+    syncEditor();
+    const allFiles = [...state.files.values()];
+    const modifiedFiles = allFiles.filter((f) => f.dirty);
+
+    const summaryEl = $('zipScopeSummary');
+    const listEl = $('zipModifiedList');
+    const updBtn = $('downloadUpdatedZipBtn');
+    const allBtn = $('downloadCompleteZipBtn');
+
+    if (summaryEl) {
+      summaryEl.textContent = `${allFiles.length} total file(s) in project • ${modifiedFiles.length} updated/modified file(s).`;
+    }
+    if (listEl) {
+      if (modifiedFiles.length) {
+        listEl.innerHTML = modifiedFiles
+          .map((f) => `<div style="color:var(--good)">✔ ${esc(f.name)}</div>`)
+          .join('');
+      } else {
+        listEl.innerHTML = '<div>No modified files detected yet (all files match original state).</div>';
+      }
+    }
+    if (updBtn) {
+      updBtn.textContent = `Download Updated Files Only ZIP (${modifiedFiles.length})`;
+      updBtn.disabled = modifiedFiles.length === 0;
+      updBtn.style.opacity = modifiedFiles.length === 0 ? '0.5' : '1';
+    }
+    if (allBtn) {
+      allBtn.textContent = `Download Complete Project ZIP (${allFiles.length})`;
+    }
+    $('downloadZipModal').classList.remove('hidden');
+  }
+
   // ── GitHub-Style Downloadable ZIP Generator ──
   async function downloadProjectZip(onlyModified = false) {
     if (!state.files.size) {
@@ -1092,8 +1130,8 @@ print(calculate_total([]))
           const f = current();
           if (f) { $('renameFileInput').value = f.name; $('renameModal').classList.remove('hidden'); $('renameFileInput').focus(); }
         }
-        if (cmd === 'download-zip') await downloadProjectZip(false);
-        if (cmd === 'download-updates-zip') await downloadProjectZip(true);
+        if (cmd === 'download-zip') openDownloadZipModal();
+        if (cmd === 'download-updates-zip') openDownloadZipModal();
         if (cmd === 'close-file' && current()) closeFile(current().name);
         if (cmd === 'toggle-files') { $('fileDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
         if (cmd === 'toggle-terminal') { $('aiTerminalDrawer').classList.toggle('hidden'); requestAnimationFrame(() => state.editor?.layout()); }
@@ -1206,7 +1244,19 @@ print(calculate_total([]))
     $('startImportBtn').onclick = () => $('fileInput').click();
     $('startGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerNewBtn').onclick = () => { $('newFileModal').classList.remove('hidden'); $('newFileInput').focus(); };
-    $('drawerZipBtn').onclick = () => downloadProjectZip(false);
+    $('drawerZipBtn').onclick = () => openDownloadZipModal();
+    if ($('downloadUpdatedZipBtn')) {
+      $('downloadUpdatedZipBtn').onclick = async () => {
+        $('downloadZipModal').classList.add('hidden');
+        await downloadProjectZip(true);
+      };
+    }
+    if ($('downloadCompleteZipBtn')) {
+      $('downloadCompleteZipBtn').onclick = async () => {
+        $('downloadZipModal').classList.add('hidden');
+        await downloadProjectZip(false);
+      };
+    }
     $('drawerGithubBtn').onclick = () => { $('githubStatusMsg').textContent = ''; $('githubModal').classList.remove('hidden'); $('githubUrlInput').focus(); };
     $('drawerCloseBtn').onclick = () => { $('fileDrawer').classList.add('hidden'); requestAnimationFrame(() => state.editor?.layout()); };
     $('refreshPreviewBtn').onclick = refreshPreview;

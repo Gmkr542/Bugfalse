@@ -376,6 +376,22 @@
     </div>
   </div>
 
+  <!-- Modal: Download Project ZIP (Complete Project vs Updated Files Only) -->
+  <div id="downloadZipModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>Download Project ZIP</strong>
+        <button type="button" data-close="downloadZipModal">×</button>
+      </div>
+      <p id="zipScopeSummary" class="modal-msg" style="margin-bottom:10px">Choose what to package into your downloadable ZIP archive:</p>
+      <div id="zipModifiedList" style="max-height:130px;overflow:auto;margin-bottom:10px;padding:6px 8px;border-radius:5px;background:var(--surface2);border:1px solid var(--border);font:11px var(--mono);color:var(--muted)"></div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button id="downloadUpdatedZipBtn" class="btn primary full" type="button">Download Updated Files Only ZIP</button>
+        <button id="downloadCompleteZipBtn" class="btn full" type="button">Download Complete Project ZIP</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Commit & Push to GitHub -->
   <div id="githubPushModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
