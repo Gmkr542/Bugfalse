@@ -1,6 +1,6 @@
 # BugFalse Studio — Cumulative Project Stages (1–4)
 
-- **Bundle:** `bugfalse-studio-v10.zip`
+- **Bundle:** `bugfalse-studio-v11.zip`
 - **Primary files:** `templates/index.html`, `static/css/styles.css`, `static/js/app.js`
 - **Quarantined legacy candidates:** `static/app.js`, `static/js/chatbot.js`, `frontend.js`, `frontend-inline.js`, `static/styles.css`
 

@@ -2243,7 +2243,6 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     });
 
     // Empty Overlay & Drawer Buttons
-    }
         state.studioRole = e.target.value;
         localStorage.setItem('bf-studiorole', state.studioRole);
         showTerminal();
