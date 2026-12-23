@@ -567,6 +567,36 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }).join('');
   }
 
+  function deriveChangeAreaRegion(filePath = '', text = '') {
+    const p = String(filePath || '').toLowerCase();
+    const s = String(text || '');
+    if (p.includes('navbar') || p.includes('header') || /<header|<nav|class=["'][^"']*nav/i.test(s)) return 'Header / Nav';
+    if (/search-box|input\[type=["']search/i.test(s)) return 'Search Bar';
+    if (/themeToggle|toggleTheme/i.test(s)) return 'Theme Toggle';
+    if (/modal|dialog/i.test(s)) return 'Modal / Dialog';
+    if (p.endsWith('.css') || p.includes('/css/')) return 'Stylesheet Rules';
+    if (p.endsWith('.js') || p.endsWith('.py')) return 'Script Handlers';
+    if (p.endsWith('.md')) return 'Documentation';
+    if (p.endsWith('.html') || p.endsWith('.htm')) return 'Page Structure';
+    return 'Project Area';
+  }
+
+  function computeLineSpan(beforeText = '', afterText = '') {
+    const a = String(beforeText ?? '').split('\n');
+    const b = String(afterText ?? '').split('\n');
+    const maxLen = Math.max(a.length, b.length);
+    let first = -1;
+    let last = -1;
+    for (let i = 0; i < maxLen; i++) {
+      if ((a[i] ?? '') !== (b[i] ?? '')) {
+        if (first === -1) first = i + 1;
+        last = i + 1;
+      }
+    }
+    if (first === -1) return '';
+    return first === last ? `L${first}` : `L${first}–L${last}`;
+  }
+
   function deriveChangeContext(filePath = '', beforeText = '', afterText = '') {
     const p = String(filePath || '').toLowerCase();
     const beforeStr = String(beforeText ?? '');
@@ -610,8 +640,11 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       else parts.push(`file "${base}" changed`);
     }
 
+    const region = deriveChangeAreaRegion(filePath, `${beforeStr}\n${afterStr}`);
+    const span = computeLineSpan(beforeStr, afterStr);
+    const loc = [region, span].filter(Boolean).join(' · ');
     const deltaTag = `(+${addedLines.length}/-${removedLines.length})`;
-    return `${parts.slice(0, 2).join(', ')} ${deltaTag}`;
+    return `${loc ? loc + ' · ' : ''}${parts.slice(0, 2).join(', ')} ${deltaTag}`;
   }
 
   function deriveChangeArea(filePath = '') {
@@ -2651,9 +2684,17 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         renderHistoryView();
         const store = readSavedProjects();
         const proj = store[historyUiState.selectedProjectId];
+        $('histProjectsDrawer')?.classList.remove('collapsed');
         openHistoryBatchInfo(proj);
         if (proj) renderHistorySubNotifications(proj);
-        $('historySubNotificationsPanel')?.classList.remove('hidden');
+        const subPanel = $('historySubNotificationsPanel');
+        if (subPanel) {
+          subPanel.classList.remove('hidden', 'collapsed');
+          $('toggleHistSubNotifyBtn')?.setAttribute('aria-expanded', 'true');
+          const tw = $('toggleHistSubNotifyBtn')?.querySelector('.twisty');
+          if (tw) tw.textContent = '▾';
+          subPanel.scrollIntoView({ block: 'nearest' });
+        }
       }
       const alertProjBtn = e.target.closest('[data-alert-proj]');
       if (alertProjBtn) {
@@ -2835,6 +2876,47 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       };
     }
     if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
+    const stepHunk = (containerId, dir) => {
+      const pre = $(containerId);
+      if (!pre) return;
+      const lines = [...pre.querySelectorAll('.diff-line.add, .diff-line.del')];
+      if (!lines.length) return;
+      const curIdx = lines.findIndex((el) => el.classList.contains('hunk-focus'));
+      lines.forEach((el) => el.classList.remove('hunk-focus'));
+      const nextIdx = curIdx === -1 ? (dir > 0 ? 0 : lines.length - 1) : (curIdx + dir + lines.length) % lines.length;
+      const target = lines[nextIdx];
+      target.classList.add('hunk-focus');
+      target.scrollIntoView({ block: 'center' });
+    };
+    if ($('histPrevHunkBtn')) $('histPrevHunkBtn').onclick = () => stepHunk('diffModifiedPre', -1);
+    if ($('histNextHunkBtn')) $('histNextHunkBtn').onclick = () => stepHunk('diffModifiedPre', 1);
+    if ($('alertPrevHunkBtn')) $('alertPrevHunkBtn').onclick = () => stepHunk('alertDiffAfterPre', -1);
+    if ($('alertNextHunkBtn')) $('alertNextHunkBtn').onclick = () => stepHunk('alertDiffAfterPre', 1);
+    if ($('histChangesOnlyBtn')) {
+      $('histChangesOnlyBtn').onclick = () => {
+        const active = $('historyViewPane')?.classList.toggle('changes-only-hist');
+        $('histChangesOnlyBtn').classList.toggle('active', Boolean(active));
+      };
+    }
+    if ($('alertChangesOnlyBtn')) {
+      $('alertChangesOnlyBtn').onclick = () => {
+        const active = $('historyViewPane')?.classList.toggle('changes-only-alert');
+        $('alertChangesOnlyBtn').classList.toggle('active', Boolean(active));
+      };
+    }
+    const syncScrollPair = (aId, bId) => {
+      const a = $(aId), b = $(bId);
+      if (!a || !b) return;
+      let lock = false;
+      a.addEventListener('scroll', () => {
+        if (lock) return; lock = true; b.scrollTop = a.scrollTop; requestAnimationFrame(() => { lock = false; });
+      });
+      b.addEventListener('scroll', () => {
+        if (lock) return; lock = true; a.scrollTop = b.scrollTop; requestAnimationFrame(() => { lock = false; });
+      });
+    };
+    syncScrollPair('diffOriginalPre', 'diffModifiedPre');
+    syncScrollPair('alertDiffBeforePre', 'alertDiffAfterPre');
     if ($('historyChangedSelect')) {
       $('historyChangedSelect').onchange = (e) => {
         historyUiState.selectedFilePath = e.target.value || null;

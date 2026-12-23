@@ -516,6 +516,11 @@
                   <select id="historyChangedSelect" class="studio-role-select" aria-label="Select changed file"></select>
                   <button type="button" id="histUndoPointBtn" class="btn small" title="Step back one saved checkpoint">Undo This Point</button>
                   <button type="button" id="histResetBaselineBtn" class="btn small" title="Restore file to original imported state">Reset to Baseline</button>
+                  <div class="diff-hunk-controls" style="margin-left:auto">
+                    <button type="button" id="histPrevHunkBtn" class="vp-btn" title="Jump to previous changed line">‹ Hunk</button>
+                    <button type="button" id="histNextHunkBtn" class="vp-btn" title="Jump to next changed line">Hunk ›</button>
+                    <button type="button" id="histChangesOnlyBtn" class="vp-btn" title="Show only changed lines">Changes Only</button>
+                  </div>
                 </div>
 
                 <!-- History Info Destination Page (minimal: project label + centered heading) -->
@@ -593,6 +598,11 @@
                 <div class="history-changes-bar">
                   <span class="history-changes-label">Pending:</span>
                   <div id="alertsCardsList" class="history-changed-pills"></div>
+                  <div class="diff-hunk-controls" style="margin-left:auto">
+                    <button type="button" id="alertPrevHunkBtn" class="vp-btn" title="Jump to previous changed line">‹ Hunk</button>
+                    <button type="button" id="alertNextHunkBtn" class="vp-btn" title="Jump to next changed line">Hunk ›</button>
+                    <button type="button" id="alertChangesOnlyBtn" class="vp-btn" title="Show only changed lines">Changes Only</button>
+                  </div>
                 </div>
 
                 <!-- Alerts Info Destination Page (opened by clicking an alert project batch) -->
