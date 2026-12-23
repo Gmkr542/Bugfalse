@@ -1023,9 +1023,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     if (!listToShow.length) {
       listEl.innerHTML = '<span class="term-sub">No pending alerts</span>';
       if ($('alertInspectTitle')) $('alertInspectTitle').textContent = 'CURRENT';
-      if ($('alertInspectSummary')) $('alertInspectSummary').textContent = 'No pending changes to approve.';
-      if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = '';
-      if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = '';
+      if ($('alertDiffBeforePre')) $('alertDiffBeforePre').innerHTML = '<div class="alert-empty-state">No pending changes to review.</div>';
+      if ($('alertDiffAfterPre')) $('alertDiffAfterPre').innerHTML = '<div class="alert-empty-state">All alerts resolved.</div>';
+      if ($('alertCurrWebFrame')) $('alertCurrWebFrame').srcdoc = '<body style="font-family:system-ui;background:#0e1217;color:#929baa;display:grid;place-items:center;height:100vh;margin:0">No pending alerts</body>';
+      if ($('alertPropWebFrame')) $('alertPropWebFrame').srcdoc = '<body style="font-family:system-ui;background:#0e1217;color:#929baa;display:grid;place-items:center;height:100vh;margin:0">No proposed changes</body>';
       if ($('alertApproveBtn')) $('alertApproveBtn').disabled = true;
       if ($('alertDismissBtn')) $('alertDismissBtn').disabled = true;
       return;
@@ -1069,6 +1070,14 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     if (historyUiState.section !== 'alerts') {
       $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
       $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
+      if (historyUiState.subView === 'webview') {
+        const store = readSavedProjects();
+        const proj = store[historyUiState.selectedProjectId] || store[state.projectId];
+        if (proj && $('histOrigWebFrame') && $('histModWebFrame')) {
+          $('histOrigWebFrame').srcdoc = buildCombinedWebHtmlFromDict(proj.files || {}, proj.originals || {}, true);
+          $('histModWebFrame').srcdoc = buildCombinedWebHtmlFromDict(proj.files || {}, proj.originals || {}, false);
+        }
+      }
     }
   }
 
@@ -1109,7 +1118,11 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       badge.classList.toggle('hidden', notifs.length === 0);
     }
     if (titleEl) {
-      titleEl.textContent = `${proj?.lastRepo?.label || proj?.name || 'Project'} — Update Notifications (${notifs.length})`;
+      titleEl.textContent = 'Undo & Inspect';
+    }
+    if ($('railNotifyCountBadge')) {
+      $('railNotifyCountBadge').textContent = String(notifs.length);
+      $('railNotifyCountBadge').classList.toggle('hidden', notifs.length === 0);
     }
     if (!listEl) return;
     if (!notifs.length) {

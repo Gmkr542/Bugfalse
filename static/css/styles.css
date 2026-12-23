@@ -1810,3 +1810,26 @@ html, body { font-size: 13.5px; }
 .history-stage .repo-scope-pill {
   display: none;
 }
+
+/* v24: Rail Undo & Inspect header overflow guard + unified empty alerts state */
+.rail-subnotify .hist-subnotify-head {
+  gap: 6px;
+}
+.rail-subnotify .drawer-toggle-btn {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.rail-subnotify .drawer-toggle-btn strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alert-empty-state {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12.5px;
+  background: var(--surface);
+}
