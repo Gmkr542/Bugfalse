@@ -1732,3 +1732,23 @@ header, .topbar {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* v19: Full-stage action destination window & taller web view frames */
+.action-stage-overlay {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 18px 22px 32px;
+}
+.action-stage-overlay .action-dest-window {
+  width: 100%;
+  min-height: calc(100dvh - 140px);
+}
+.action-stage-overlay .diff-body-wrap,
+.history-stage .diff-body-wrap {
+  min-height: 440px;
+}
+.hist-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

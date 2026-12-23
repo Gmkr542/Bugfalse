@@ -252,79 +252,6 @@
                 </button>
               </div>
 
-              <!-- Per-Action Destination Window (replaces Active Work Window) -->
-              <section id="actionDestinationWindow" class="arch-card action-dest-window hidden" aria-live="polite">
-                <div class="action-dest-head">
-                  <div class="action-dest-left">
-                    <button type="button" id="backToPmBtn" class="btn small">← Back to Project Manager</button>
-                    <strong id="actionDestTitle">Action Window</strong>
-                    <span id="actionDestBadge" class="ctx-badge">READY</span>
-                  </div>
-                  <div class="action-dest-right">
-                    <span id="actionDestTelemetry" class="term-sub">Idle</span>
-                    <button type="button" id="actionDestUndoBtn" class="btn small hidden">Undo Run</button>
-                    <button type="button" id="actionDestApplyBtn" class="btn small primary">Apply to Workspace</button>
-                  </div>
-                </div>
-
-                <div class="action-dest-prompt-bar">
-                  <input id="actionDestPromptInput" type="text" placeholder="Optional AI prompt (e.g. keep existing UI copy, guard secrets, optimize loops)...">
-                  <button type="button" id="actionDestRunBtn" class="btn small primary">Run / Re-Run</button>
-                </div>
-
-                <div class="action-dest-presets">
-                  <button type="button" class="vp-btn" data-dest-preset="Keep existing UI labels, ARIA landmarks, and localization intact.">Preserve copy</button>
-                  <button type="button" class="vp-btn" data-dest-preset="Harden error boundaries, input validation, and secret guards.">Guard errors</button>
-                  <button type="button" class="vp-btn" data-dest-preset="Reduce allocations, remove dead branches, and optimize hot paths.">Optimize hot paths</button>
-                </div>
-
-                <div class="action-dest-tabs" role="tablist">
-                  <button type="button" class="vp-btn active" data-dest-tab="webview">Web View</button>
-                  <button type="button" class="vp-btn" data-dest-tab="editor">Code Editor</button>
-                  <button type="button" class="vp-btn" data-dest-tab="diff">Diff Viewer</button>
-                  <span id="actionDestDiffStats" class="ctx-badge" style="margin-left:auto">+0 / -0</span>
-                </div>
-
-                <div id="actionDestLog" class="work-gen-log" style="margin-bottom:8px">Select Run / Re-Run or apply a prompt to generate proposed changes.</div>
-
-                <!-- Sub-view 1: Web View (Current vs Proposed) -->
-                <div id="destWebPane" class="history-subpane">
-                  <div class="diff-body-wrap" style="min-height:280px">
-                    <div class="diff-col">
-                      <div class="diff-col-head"><span>CURRENT</span><span class="diff-tag-orig">Current</span></div>
-                      <iframe id="destCurrWebFrame" class="diff-web-frame" title="Current Web View" sandbox="allow-scripts"></iframe>
-                    </div>
-                    <div class="diff-col">
-                      <div class="diff-col-head"><span>PROPOSED</span><span class="diff-tag-mod">Proposed</span></div>
-                      <iframe id="destPropWebFrame" class="diff-web-frame" title="Proposed Web View" sandbox="allow-scripts"></iframe>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Sub-view 2: Code Editor -->
-                <div id="destEditorPane" class="history-subpane hidden">
-                  <div class="action-dest-filebar">
-                    <label for="destFileSelect" class="history-changes-label">File:</label>
-                    <select id="destFileSelect" class="studio-role-select"></select>
-                  </div>
-                  <textarea id="destCodeTextarea" class="hist-code-textarea" spellcheck="false" style="min-height:260px"></textarea>
-                </div>
-
-                <!-- Sub-view 3: Diff Viewer -->
-                <div id="destDiffPane" class="history-subpane hidden">
-                  <div class="diff-body-wrap" style="min-height:260px">
-                    <div class="diff-col">
-                      <div class="diff-col-head"><span>BEFORE</span></div>
-                      <pre id="destDiffBeforePre" class="diff-code-pre"></pre>
-                    </div>
-                    <div class="diff-col">
-                      <div class="diff-col-head"><span>AFTER</span></div>
-                      <pre id="destDiffAfterPre" class="diff-code-pre"></pre>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
               <!-- Compact Metrics Row -->
               <div id="archMetricsGrid" class="arch-metrics-grid"></div>
 
@@ -337,6 +264,82 @@
                 <div id="archEntryList" class="arch-list"></div>
               </div>
             </div>
+          </div>
+
+          <div id="actionStageOverlay" class="action-stage-overlay hidden">
+            <!-- Per-Action Destination Window (replaces Active Work Window) -->
+            <section id="actionDestinationWindow" class="arch-card action-dest-window hidden" aria-live="polite">
+              <div class="action-dest-head">
+                <div class="action-dest-left">
+                  <button type="button" id="backToPmBtn" class="btn small">← Back to Project Manager</button>
+                  <strong id="actionDestTitle">Action Window</strong>
+                  <span id="actionDestBadge" class="ctx-badge">READY</span>
+                </div>
+                <div class="action-dest-right">
+                  <span id="actionDestTelemetry" class="term-sub">Idle</span>
+                  <button type="button" id="actionDestUndoBtn" class="btn small hidden">Undo Run</button>
+                  <button type="button" id="actionDestApplyBtn" class="btn small primary">Apply to Workspace</button>
+                </div>
+              </div>
+
+              <div class="action-dest-prompt-bar">
+                <input id="actionDestPromptInput" type="text" placeholder="Optional AI prompt (e.g. keep existing UI copy, guard secrets, optimize loops)...">
+                <button type="button" id="actionDestRunBtn" class="btn small primary">Run / Re-Run</button>
+              </div>
+
+              <div class="action-dest-presets">
+                <button type="button" class="vp-btn" data-dest-preset="Keep existing UI labels, ARIA landmarks, and localization intact.">Preserve copy</button>
+                <button type="button" class="vp-btn" data-dest-preset="Harden error boundaries, input validation, and secret guards.">Guard errors</button>
+                <button type="button" class="vp-btn" data-dest-preset="Reduce allocations, remove dead branches, and optimize hot paths.">Optimize hot paths</button>
+              </div>
+
+              <div class="action-dest-tabs" role="tablist">
+                <button type="button" class="vp-btn active" data-dest-tab="webview">Web View</button>
+                <button type="button" class="vp-btn" data-dest-tab="editor">Code Editor</button>
+                <button type="button" class="vp-btn" data-dest-tab="diff">Diff Viewer</button>
+                <span id="actionDestDiffStats" class="ctx-badge" style="margin-left:auto">+0 / -0</span>
+              </div>
+
+              <div id="actionDestLog" class="work-gen-log" style="margin-bottom:8px">Select Run / Re-Run or apply a prompt to generate proposed changes.</div>
+
+              <!-- Sub-view 1: Web View (Current vs Proposed) -->
+              <div id="destWebPane" class="history-subpane">
+                <div class="diff-body-wrap" style="min-height:280px">
+                  <div class="diff-col">
+                    <div class="diff-col-head"><span>CURRENT</span><span class="diff-tag-orig">Current</span></div>
+                    <iframe id="destCurrWebFrame" class="diff-web-frame" title="Current Web View" sandbox="allow-scripts"></iframe>
+                  </div>
+                  <div class="diff-col">
+                    <div class="diff-col-head"><span>PROPOSED</span><span class="diff-tag-mod">Proposed</span></div>
+                    <iframe id="destPropWebFrame" class="diff-web-frame" title="Proposed Web View" sandbox="allow-scripts"></iframe>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-view 2: Code Editor -->
+              <div id="destEditorPane" class="history-subpane hidden">
+                <div class="action-dest-filebar">
+                  <label for="destFileSelect" class="history-changes-label">File:</label>
+                  <select id="destFileSelect" class="studio-role-select"></select>
+                </div>
+                <textarea id="destCodeTextarea" class="hist-code-textarea" spellcheck="false" style="min-height:260px"></textarea>
+              </div>
+
+              <!-- Sub-view 3: Diff Viewer -->
+              <div id="destDiffPane" class="history-subpane hidden">
+                <div class="diff-body-wrap" style="min-height:260px">
+                  <div class="diff-col">
+                    <div class="diff-col-head"><span>BEFORE</span></div>
+                    <pre id="destDiffBeforePre" class="diff-code-pre"></pre>
+                  </div>
+                  <div class="diff-col">
+                    <div class="diff-col-head"><span>AFTER</span></div>
+                    <pre id="destDiffAfterPre" class="diff-code-pre"></pre>
+                  </div>
+                </div>
+              </div>
+            </section>
+
           </div>
         </div>
 
@@ -481,7 +484,10 @@
                 <div id="historySubNotificationsPanel" class="hist-subnotify-panel hidden">
                   <div class="hist-subnotify-head">
                     <strong id="histSubNotifyTitle">Project Update Notifications</strong>
-                    <button type="button" id="closeHistSubNotifyBtn" class="btn small">Close</button>
+                    <div style="display:flex;gap:6px;align-items:center">
+                      <button type="button" id="histCopyGitRevertBtn" class="btn small">Copy Git Revert</button>
+                      <button type="button" id="closeHistSubNotifyBtn" class="close-win-btn" title="Close window">✕</button>
+                    </div>
                   </div>
                   <div id="histSubNotifyList" class="hist-subnotify-list"></div>
                 </div>

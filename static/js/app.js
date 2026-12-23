@@ -652,9 +652,11 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     });
     destWinState.activeFile = state.active || [...state.files.keys()][0] || null;
 
-    $('cleanHeroCard')?.classList.add('hidden');
-    $('pmActionCardsGrid')?.classList.add('hidden');
-    $('archMetricsGrid')?.classList.add('hidden');
+    document.querySelector('#architectureView .arch-shell')?.classList.add('hidden');
+    $('actionStageOverlay')?.classList.remove('hidden');
+    $('cleanHeroCard')?.classList.remove('hidden');
+    $('pmActionCardsGrid')?.classList.remove('hidden');
+    $('archMetricsGrid')?.classList.remove('hidden');
     $('actionDestinationWindow')?.classList.remove('hidden');
 
     if ($('actionDestTitle')) $('actionDestTitle').textContent = meta.title;
@@ -666,10 +668,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
   function closeActionDestinationWindow() {
     destWinState.open = false;
-    $('actionDestinationWindow')?.classList.add('hidden');
-    $('cleanHeroCard')?.classList.remove('hidden');
-    $('pmActionCardsGrid')?.classList.remove('hidden');
-    $('archMetricsGrid')?.classList.remove('hidden');
+    $('actionStageOverlay')?.classList.add('hidden');
+    document.querySelector('#architectureView .arch-shell')?.classList.remove('hidden');
   }
 
   async function runActionDestinationJob() {
@@ -2685,6 +2685,14 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         $('historySubNotificationsPanel')?.classList.add('hidden');
       };
     }
+    if ($('histCopyGitRevertBtn')) {
+      $('histCopyGitRevertBtn').onclick = async () => {
+        const path = historyUiState.selectedFilePath || state.active || 'README.md';
+        const cmd = `git checkout -- ${path}`;
+        try { await navigator.clipboard?.writeText(cmd); } catch {}
+        logTerminal(`Copied rollback command: ${cmd}`, 'sys');
+      };
+    }
     if ($('archFolderFilterInput')) {
       $('archFolderFilterInput').oninput = () => renderArchitectureView();
     }
@@ -2717,10 +2725,35 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         const id = state.selectedAlertId;
         if (!id) return;
         const target = state.pendingAlerts.find((a) => a.id === id);
+        if (target && target.targetPath && typeof target.afterText === 'string') {
+          const f = state.files.get(target.targetPath);
+          if (f) {
+            if (typeof pushFileCheckpoint === 'function') pushFileCheckpoint(f, 'Approved Alert');
+            f.content = target.afterText;
+            f.dirty = f.content !== f.original;
+            f.changeReason = 'Approved';
+            f.updatedAt = new Date().toISOString();
+            if (state.active === target.targetPath && state.editor) {
+              state.suppressChange = true;
+              state.editor.setValue(f.content);
+              state.suppressChange = false;
+            }
+          }
+          recordProjectNotifications([{
+            path: target.targetPath,
+            reason: 'Approved',
+            detail: target.changeFocus || 'Approved alert change',
+          }], 'approve');
+          persistCurrentProject(true);
+          renderTabsAndFiles();
+        }
         state.pendingAlerts = state.pendingAlerts.filter((a) => a.id !== id);
         state.selectedAlertId = state.pendingAlerts[0]?.id || null;
         updateDiffBadgeCount();
         renderAlertsSection();
+        if (!state.pendingAlerts.length) {
+          $('alertInfoDestinationPage')?.classList.add('hidden');
+        }
         if (typeof target?.onProceed === 'function') await target.onProceed();
       };
     }
@@ -2732,6 +2765,9 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
         state.selectedAlertId = state.pendingAlerts[0]?.id || null;
         updateDiffBadgeCount();
         renderAlertsSection();
+        if (!state.pendingAlerts.length) {
+          $('alertInfoDestinationPage')?.classList.add('hidden');
+        }
       };
     }
     if ($('toggleHistProjDrawerBtn')) {
