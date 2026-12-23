@@ -597,7 +597,44 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     return first === last ? `L${first}` : `L${first}–L${last}`;
   }
 
-  function deriveChangeContext(filePath = '', beforeText = '', afterText = '') {
+  function deriveChangeOutcome(reason = '', beforeText = '', afterText = '', addedCount = 0, removedCount = 0) {
+    const r = String(reason || '').toLowerCase();
+    const afterStr = String(afterText || '');
+    const beforeStr = String(beforeText || '');
+    const hasAsyncGuard = /try\s*\{|catch\s*\(|async\s+function|fetchText|highlight\(/.test(afterStr);
+    const hasFilterOrNull = /filter\(|if\s*\(!|null|undefined|\?\./.test(afterStr);
+    if (r.includes('fix') || r.includes('error')) {
+      return hasAsyncGuard
+        ? 'Fixed error handling & edge-case guards'
+        : 'Fixed syntax/runtime issues';
+    }
+    if (r.includes('polish') || r.includes('transform') || r.includes('ui')) {
+      return 'Improved UI structure, layout & responsiveness';
+    }
+    if (r.includes('opt') || r.includes('improve')) {
+      return hasFilterOrNull
+        ? 'Improved filtering, null safety & readability'
+        : 'Improved code clarity & structure';
+    }
+    if (r.includes('sec') || r.includes('audit')) {
+      return 'Hardened input validation & security checks';
+    }
+    if (r.includes('undo') || r.includes('reset')) {
+      return 'Reverted changes to prior checkpoint';
+    }
+    if (addedCount > 0 && removedCount === 0) {
+      return 'Added new logic/markup';
+    }
+    if (removedCount > 0 && addedCount === 0) {
+      return 'Removed obsolete lines';
+    }
+    if (beforeStr !== afterStr && (afterStr.includes('function ') || afterStr.includes('=>'))) {
+      return 'Refactored & updated behavior';
+    }
+    return 'Updated file content';
+  }
+
+  function deriveChangeContext(filePath = '', beforeText = '', afterText = '', reason = '') {
     const p = String(filePath || '').toLowerCase();
     const beforeStr = String(beforeText ?? '');
     const afterStr = String(afterText ?? '');
@@ -642,9 +679,10 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
     const region = deriveChangeAreaRegion(filePath, `${beforeStr}\n${afterStr}`);
     const span = computeLineSpan(beforeStr, afterStr);
+    const outcome = deriveChangeOutcome(reason, beforeStr, afterStr, addedLines.length, removedLines.length);
     const loc = [region, span].filter(Boolean).join(' · ');
     const deltaTag = `(+${addedLines.length}/-${removedLines.length})`;
-    return `${loc ? loc + ' · ' : ''}${parts.slice(0, 2).join(', ')} ${deltaTag}`;
+    return `${outcome} · ${loc ? loc + ' · ' : ''}${parts.slice(0, 2).join(', ')} ${deltaTag}`;
   }
 
   function deriveChangeArea(filePath = '') {
@@ -1316,7 +1354,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     const areas = Array.isArray(proj.changedAreas) ? proj.changedAreas : [];
     const filesObj = proj.files || {};
     const origObj = proj.originals || {};
-    const ctxLabels = [...new Set(areas.map((a) => deriveChangeContext(a.path, origObj[a.path] || '', filesObj[a.path] || '')).filter(Boolean))];
+    const ctxLabels = [...new Set(areas.map((a) => deriveChangeContext(a.path, origObj[a.path] || '', filesObj[a.path] || '', a.reason || '')).filter(Boolean))];
     if ($('histInfoCenterHeading')) {
       $('histInfoCenterHeading').textContent = ctxLabels.length
         ? ctxLabels.slice(0, 2).join(' · ')
@@ -1437,7 +1475,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if ($('diffOriginalPre')) { $('diffOriginalPre').innerHTML = diff.origHtml; $('diffOriginalPre').scrollTop = 0; }
       if ($('diffModifiedPre')) { $('diffModifiedPre').innerHTML = diff.modHtml; $('diffModifiedPre').scrollTop = 0; }
       if ($('histDiffStatsBadge')) $('histDiffStatsBadge').textContent = `+${diff.added} / -${diff.removed} lines`;
-      const ctxLabel = deriveChangeContext(targetPath, origCode, curCode);
+      const activeArea = changedAreas.find((c) => c.path === targetPath); const ctxLabel = deriveChangeContext(targetPath, origCode, curCode, activeArea?.reason || '');
       if ($('histContextPath')) $('histContextPath').textContent = targetPath;
       if ($('histContextBadge')) {
         $('histContextBadge').textContent = ctxLabel;
