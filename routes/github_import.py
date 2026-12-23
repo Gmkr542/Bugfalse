@@ -121,7 +121,7 @@ def import_github_repo(payload: GitHubImportRequest):
             raise HTTPException(status_code=404, detail=f"Repository '{owner}/{repo}' not found or is private.")
 
         if repo_res.status_code == 403:
-            # Fallback to direct public archive URL without api.github.com quota
+            # Fallback to direct public codeload archive URL without api.github.com quota
             candidate_branches = [branch] if branch else ["main", "master"]
             zip_res = None
             target_branch = candidate_branches[0]
@@ -293,10 +293,12 @@ def push_github_files(payload: GitHubPushRequest):
 
     branch = (payload.branch or url_branch or "main").strip()
     token = payload.token.strip()
+    auth_scheme = "Bearer" if token.startswith("github_pat_") else "token"
     headers = {
         "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "User-Agent": "BugFalse/6.5",
+        "Authorization": f"{auth_scheme} {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "BugFalse/9.1",
     }
 
     session = requests.Session()
@@ -343,7 +345,17 @@ def push_github_files(payload: GitHubPushRequest):
 
             put_res = session.put(get_url, headers=headers, json=put_body, timeout=20)
             if put_res.status_code in (401, 403):
-                raise HTTPException(status_code=put_res.status_code, detail="GitHub authentication failed or token lacks repo write permission.")
+                gh_msg = ""
+                try:
+                    gh_msg = put_res.json().get("message", "")
+                except Exception:
+                    gh_msg = put_res.text[:160]
+                needed = put_res.headers.get("X-Accepted-GitHub-Permissions") or put_res.headers.get("X-Accepted-OAuth-Scopes") or ""
+                extra = f" ({gh_msg}" + (f" — required: {needed}" if needed else "") + ")" if gh_msg else ""
+                raise HTTPException(
+                    status_code=put_res.status_code,
+                    detail=f"GitHub rejected push ({put_res.status_code}){extra}. Check token user ({owner}), repository access, and Contents: Read & write.",
+                )
             if not put_res.ok:
                 detail = put_res.json().get("message") if put_res.content else f"GitHub push failed ({put_res.status_code})"
                 raise HTTPException(status_code=502, detail=f"{clean_path}: {detail}")
