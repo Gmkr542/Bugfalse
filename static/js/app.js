@@ -1004,7 +1004,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
 
     const alerts = (state.pendingAlerts || []).filter((a) => !selectedProj || a.projectId === selectedProj.id || a.projectLabel === projLabel);
     const listToShow = alerts.length ? alerts : (state.pendingAlerts || []);
-    if (totalEl) totalEl.textContent = `${listToShow.length} pending`;
+    if (totalEl) {
+      totalEl.textContent = listToShow.length ? `${listToShow.length} pending` : '';
+      totalEl.classList.toggle('hidden', listToShow.length === 0);
+    }
 
     setAlertSubView(historyUiState.alertSubView);
 
@@ -1234,19 +1237,6 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     const label = proj?.lastRepo?.label || proj?.name || state.projectName || 'Project';
     if ($('alertInfoTitle')) $('alertInfoTitle').textContent = `${label} — Pending Alerts`;
     const list = alertsForProj || [];
-    if ($('alertInfoMeta')) {
-      $('alertInfoMeta').innerHTML =
-        `<span class="ctx-badge sec">${list.length} pending</span>` +
-        `<span class="ctx-badge">${Object.keys(proj?.files || {}).length} files</span>`;
-    }
-    if ($('alertInfoBatches')) {
-      $('alertInfoBatches').innerHTML = list.length
-        ? list.map((a) =>
-            `<button type="button" class="hist-area-pill ${a.id === state.selectedAlertId ? 'active' : ''}" data-inspect-alert="${esc(a.id)}">` +
-            `<span>${esc(a.targetPath || a.title)}</span></button>`
-          ).join('')
-        : '<span class="term-sub">No pending alerts in this project batch.</span>';
-    }
     const hasPending = list.length > 0;
     if ($('alertInfoApproveBtn')) $('alertInfoApproveBtn').disabled = !hasPending;
     if ($('alertInfoDismissBtn')) $('alertInfoDismissBtn').disabled = !hasPending;
@@ -1346,6 +1336,11 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if ($('diffOriginalPre')) $('diffOriginalPre').innerHTML = diff.origHtml;
       if ($('diffModifiedPre')) $('diffModifiedPre').innerHTML = diff.modHtml;
       if ($('histDiffStatsBadge')) $('histDiffStatsBadge').textContent = `+${diff.added} / -${diff.removed} lines`;
+      if ($('histContextPath')) $('histContextPath').textContent = targetPath;
+      if ($('histContextBadge')) {
+        const area = changedAreas.find((c) => c.path === targetPath);
+        $('histContextBadge').textContent = area?.reason || 'Snapshot';
+      }
     }
   }
 

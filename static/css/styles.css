@@ -1773,3 +1773,15 @@ html, body { font-size: 13.5px; }
 .history-stage .diff-body-wrap { min-height: 520px; }
 .dest-action-menu { position: absolute; top: 42px; right: 0; left: auto; min-width: 220px; z-index: 150; }
 .action-dest-stepper { display: inline-flex; align-items: center; gap: 6px; }
+
+/* v21: Left-rail Undo & Inspect drawer + compact Change Context bar */
+.rail-subnotify {
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+  max-height: 240px;
+}
+.rail-subnotify .hist-subnotify-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}

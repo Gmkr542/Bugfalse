@@ -425,24 +425,36 @@
                 </button>
               </div>
 
-              <!-- History Project Listing Drawer -->
+              <!-- Project Histories Listing Drawer -->
               <div id="histProjectsDrawer" class="proj-drawer-wrap">
                 <div class="history-col-head">
                   <button type="button" id="toggleHistProjDrawerBtn" class="drawer-toggle-btn" aria-expanded="true">
                     <span class="twisty">▾</span>
-                    <strong>History Projects</strong>
+                    <strong>Project Histories</strong>
                   </button>
                   <span id="historyProjectCount" class="term-sub">0</span>
                 </div>
                 <div id="historyProjectList" class="history-project-list"></div>
+
+                <!-- Undo & Inspect Notifications Drawer (in left rail) -->
+                <div id="historySubNotificationsPanel" class="hist-subnotify-panel rail-subnotify hidden">
+                  <div class="hist-subnotify-head">
+                    <strong id="histSubNotifyTitle">Undo &amp; Inspect</strong>
+                    <div style="display:flex;gap:4px;align-items:center">
+                      <button type="button" id="histCopyGitRevertBtn" class="btn small">Git Revert</button>
+                      <button type="button" id="closeHistSubNotifyBtn" class="close-win-btn" title="Close window">✕</button>
+                    </div>
+                  </div>
+                  <div id="histSubNotifyList" class="hist-subnotify-list"></div>
+                </div>
               </div>
 
-              <!-- Alerts Project Listing Drawer -->
+              <!-- Project Alerts Listing Drawer -->
               <div id="alertProjectsDrawer" class="proj-drawer-wrap hidden">
                 <div class="history-col-head">
                   <button type="button" id="toggleAlertProjDrawerBtn" class="drawer-toggle-btn" aria-expanded="true">
                     <span class="twisty">▾</span>
-                    <strong>Alert Projects</strong>
+                    <strong>Project Alerts</strong>
                   </button>
                   <span id="alertProjectCount" class="term-sub">0</span>
                 </div>
@@ -492,16 +504,12 @@
                   <div id="histInfoBatches" class="info-dest-batches"></div>
                 </section>
 
-                <!-- Sub-Notifications Panel (opens only when clicking the project name) -->
-                <div id="historySubNotificationsPanel" class="hist-subnotify-panel hidden">
-                  <div class="hist-subnotify-head">
-                    <strong id="histSubNotifyTitle">Project Update Notifications</strong>
-                    <div style="display:flex;gap:6px;align-items:center">
-                      <button type="button" id="histCopyGitRevertBtn" class="btn small">Copy Git Revert</button>
-                      <button type="button" id="closeHistSubNotifyBtn" class="close-win-btn" title="Close window">✕</button>
-                    </div>
-                  </div>
-                  <div id="histSubNotifyList" class="hist-subnotify-list"></div>
+
+
+                <div id="histChangeContextBar" class="hist-context-strip">
+                  <strong>Change Context</strong>
+                  <span id="histContextBadge" class="ctx-badge">Ready</span>
+                  <span id="histContextPath" class="term-sub"></span>
                 </div>
 
                 <!-- History Web View -->
@@ -580,8 +588,7 @@
                       <button type="button" id="closeAlertInfoPageBtn" class="close-win-btn" title="Close window" aria-label="Close window">✕</button>
                     </div>
                   </div>
-                  <div id="alertInfoMeta" class="info-dest-meta"></div>
-                  <div id="alertInfoBatches" class="info-dest-batches"></div>
+
                 </section>
 
 
