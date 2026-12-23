@@ -264,7 +264,7 @@ print(calculate_total([]))
     const badge = $('aiAvailabilityBadge');
     const label = $('aiAvailabilityText');
     if (!badge || !label) return;
-    const userKey = (localStorage.getItem('bf-groq-key') || '').trim();
+    const userKey = (localStorage.getItem('bf-groq-key') || localStorage.getItem('bf-gemini-key') || '').trim();
 
     if (userKey) {
       state.aiAvailable = true;
@@ -644,6 +644,7 @@ print(calculate_total([]))
           mode,
           instruction: instruction || null,
           apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+          geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -720,6 +721,7 @@ print(calculate_total([]))
           instruction: instruction || null,
           repo_name: repoLabel,
           apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+          geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -903,6 +905,7 @@ print(calculate_total([]))
           filename: f ? f.name : '',
           language: f ? f.language : '',
           apiKey: (localStorage.getItem('bf-groq-key') || '').trim() || undefined,
+          geminiKey: (localStorage.getItem('bf-gemini-key') || '').trim() || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1447,6 +1450,13 @@ print(calculate_total([]))
       localStorage.setItem('bf-groq-key', e.target.value.trim());
       refreshAiAvailability();
     };
+    if ($('geminiKeyInput')) {
+      $('geminiKeyInput').value = localStorage.getItem('bf-gemini-key') || '';
+      $('geminiKeyInput').onchange = (e) => {
+        localStorage.setItem('bf-gemini-key', e.target.value.trim());
+        refreshAiAvailability();
+      };
+    }
 
     // File Upload & Drag-and-Drop
     const loadFiles = (list) => {
