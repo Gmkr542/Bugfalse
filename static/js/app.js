@@ -345,8 +345,7 @@ print(calculate_total([]))
           showTerminal();
           logTerminal(`⚡ Hands-Free Auto-Fix detected ${errors.length} error(s) in ${activeFile.name} — repairing automatically...`, 'ai');
           await runAiAction('fix', `Fix these detected errors automatically:
-${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('
-')}`);
+${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           const updated = current();
           if (updated) state.lastAutoCheckedHash.set(updated.name, updated.content);
         } else if (isLargePaste && data.improvements?.length) {
