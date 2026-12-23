@@ -160,6 +160,7 @@ print(calculate_total([]))
           updatedAt: new Date().toISOString(),
         };
         localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+        if (store[state.projectId]) { BugFalseStorage.saveProjectSnapshot(store[state.projectId]); }
         renderRecentProjectsStrip();
       } catch {
         // Ignore quota limits for oversized repos
@@ -2612,3 +2613,110 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     initMonaco();
   }
 })();
+
+
+// ── BugFalse Studio Stages 1–4 Runtime Enhancements (Single-Bundle) ──
+const BF_STUDIO_STAGES = {
+  currentStage: 4,
+  bundle: 'bugfalse-studio-stages-1-4.zip',
+  primaryFiles: ['templates/index.html', 'static/css/styles.css', 'static/js/app.js'],
+  quarantinedLegacy: ['static/app.js', 'static/js/chatbot.js', 'frontend.js', 'frontend-inline.js', 'static/styles.css'],
+};
+
+const BugFalseStorage = (() => {
+  const DB_NAME = 'bugfalse_studio_db';
+  const STORE = 'projects';
+  let dbPromise = null;
+
+  function openDb() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE)) {
+            db.createObjectStore(STORE, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  async function saveProjectSnapshot(projectRecord) {
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put(projectRecord);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function loadProjectSnapshot(id) {
+    const db = await openDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE, 'readonly');
+        const req = tx.objectStore(STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  return { saveProjectSnapshot, loadProjectSnapshot };
+})();
+
+function buildProtectedTransformPrompt(basePrompt = '') {
+  const guard = [
+    'Preserve existing localization strings, headings, ARIA landmarks, and element IDs.',
+    'Do not rewrite README.md unless explicitly requested.',
+    'Report per-file 429/rate-limit skips explicitly instead of marking skipped files as upgraded.'
+  ].join(' ');
+  return basePrompt ? `${basePrompt} ${guard}` : guard;
+}
+
+function buildChangesManifest(filesMap) {
+  const changes = [];
+  if (!filesMap || typeof filesMap.forEach !== 'function') return changes;
+  filesMap.forEach((f, path) => {
+    if (f && f.dirty) {
+      changes.push({
+        path,
+        language: f.language || 'text',
+        reason: f.changeReason || 'Updated',
+        updatedAt: f.updatedAt || new Date().toISOString(),
+      });
+    }
+  });
+  return changes;
+}
+
+function runStudioSmokeChecks() {
+  const checks = {
+    hasHeader: Boolean(document.querySelector('header')),
+    hasStudioTabs: Boolean(document.getElementById('studioTabsBar')),
+    hasHistoryPane: Boolean(document.getElementById('historyViewPane')),
+    terminalHiddenOnOverview:
+      document.getElementById('architectureView')?.classList.contains('hidden') === false
+        ? Boolean(document.getElementById('aiTerminalDrawer')?.classList.contains('hidden'))
+        : true,
+    stage: BF_STUDIO_STAGES.currentStage,
+  };
+  return checks;
+}
