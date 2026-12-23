@@ -567,6 +567,15 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     }).join('');
   }
 
+  function deriveChangeArea(filePath = '') {
+    const p = String(filePath || '').toLowerCase();
+    if (!p) return 'Project Area';
+    if (p.includes('readme') || p.endsWith('.md')) return 'Docs';
+    if (p.includes('corpus') || p.includes('data/') || p.endsWith('.txt') || p.endsWith('.json')) return 'Data & Corpus';
+    if (p.includes('pages/') || p.includes('templates/') || p.includes('css') || p.endsWith('.html') || p.endsWith('.htm')) return 'UI & Layout';
+    return 'Scripts & Logic';
+  }
+
   function classifyReasonBadge(reason = '') {
     const r = String(reason || 'Edit');
     const low = r.toLowerCase();
@@ -1211,10 +1220,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     panel.classList.remove('hidden');
     if ($('histInfoTitle')) $('histInfoTitle').textContent = proj.lastRepo?.label || proj.name || 'Project';
     const areas = Array.isArray(proj.changedAreas) ? proj.changedAreas : [];
-    const reasons = [...new Set(areas.map((a) => a.reason).filter(Boolean))];
+    const areaLabels = [...new Set(areas.map((a) => deriveChangeArea(a.path)).filter(Boolean))];
     if ($('histInfoCenterHeading')) {
-      $('histInfoCenterHeading').textContent = reasons.length
-        ? `${reasons.join(', ')} changed`
+      $('histInfoCenterHeading').textContent = areaLabels.length
+        ? `${areaLabels.join(', ')} changed`
         : 'Style of x, size of x, etc changed';
     }
   }
@@ -1328,8 +1337,7 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if ($('histDiffStatsBadge')) $('histDiffStatsBadge').textContent = `+${diff.added} / -${diff.removed} lines`;
       if ($('histContextPath')) $('histContextPath').textContent = targetPath;
       if ($('histContextBadge')) {
-        const area = changedAreas.find((c) => c.path === targetPath);
-        $('histContextBadge').textContent = area?.reason || 'Snapshot';
+        $('histContextBadge').textContent = deriveChangeArea(targetPath);
       }
     }
   }
@@ -2738,6 +2746,16 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
     if ($('historySelectedProjTitleBtn')) {
       $('historySelectedProjTitleBtn').onclick = null;
     }
+    if ($('toggleHistSubNotifyBtn')) {
+      $('toggleHistSubNotifyBtn').onclick = () => {
+        const panel = $('historySubNotificationsPanel');
+        if (!panel) return;
+        const collapsed = panel.classList.toggle('collapsed');
+        $('toggleHistSubNotifyBtn').setAttribute('aria-expanded', String(!collapsed));
+        const tw = $('toggleHistSubNotifyBtn').querySelector('.twisty');
+        if (tw) tw.textContent = collapsed ? '▸' : '▾';
+      };
+    }
     if ($('closeHistSubNotifyBtn')) {
       $('closeHistSubNotifyBtn').onclick = () => {
         $('historySubNotificationsPanel')?.classList.add('hidden');
@@ -3220,6 +3238,10 @@ Updated files: ${Object.keys(updates).length}${skipInfo}${rlInfo}`;
       if (mod && e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); runAiAction('fix'); }
       if (mod && e.altKey && e.key.toLowerCase() === 'i') { e.preventDefault(); runAiAction('improve'); }
       if (e.key === 'Escape') {
+        if ($('destActionMenu') && !$('destActionMenu').classList.contains('hidden')) {
+          $('destActionMenu').classList.add('hidden');
+          return;
+        }
         $('autocompleteBox').classList.add('hidden');
         document.querySelectorAll('.modal:not(.hidden), .menu-dropdown:not(.hidden)').forEach((el) => el.classList.add('hidden'));
       }

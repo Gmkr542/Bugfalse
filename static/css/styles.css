@@ -1802,3 +1802,11 @@ html, body { font-size: 13.5px; }
   color: var(--text);
   padding: 4px 0 2px;
 }
+
+/* v23: Area-based Change Context, accordion Undo & Inspect toggle, redundancy cleanup */
+.rail-subnotify.collapsed .hist-subnotify-list {
+  display: none;
+}
+.history-stage .repo-scope-pill {
+  display: none;
+}

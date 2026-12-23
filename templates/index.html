@@ -439,7 +439,10 @@
                 <!-- Undo & Inspect Notifications Drawer (in left rail) -->
                 <div id="historySubNotificationsPanel" class="hist-subnotify-panel rail-subnotify hidden">
                   <div class="hist-subnotify-head">
-                    <strong id="histSubNotifyTitle">Undo &amp; Inspect</strong>
+                    <button type="button" id="toggleHistSubNotifyBtn" class="drawer-toggle-btn" aria-expanded="true">
+                      <span class="twisty">▾</span>
+                      <strong id="histSubNotifyTitle">Undo &amp; Inspect</strong>
+                    </button>
                     <div style="display:flex;gap:4px;align-items:center">
                       <button type="button" id="histCopyGitRevertBtn" class="btn small">Git Revert</button>
                       <button type="button" id="closeHistSubNotifyBtn" class="close-win-btn" title="Close window">✕</button>
