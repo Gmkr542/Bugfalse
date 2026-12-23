@@ -104,9 +104,14 @@ print(calculate_total([]))
     log.scrollTop = log.scrollHeight;
   }
 
-  function showTerminal() {
-    $('aiTerminalDrawer').classList.remove('hidden');
-    requestAnimationFrame(() => state.editor?.layout());
+  function showTerminal(forceEditor = false) {
+    if (forceEditor && state.files.size > 0 && state.studioView !== 'editor') {
+      setStudioView('editor');
+    }
+    if (state.studioView === 'editor') {
+      $('aiTerminalDrawer').classList.remove('hidden');
+      requestAnimationFrame(() => state.editor?.layout());
+    }
   }
 
   // ── Multi-Project Local Registry ──
@@ -120,26 +125,44 @@ print(calculate_total([]))
     }
   }
 
-  function persistCurrentProject() {
-    clearTimeout(state.saveTimer);
-    state.saveTimer = setTimeout(() => {
+  function persistCurrentProject(immediate = false) {
+    const doSave = () => {
       try {
         const store = readSavedProjects();
         const filesObj = {};
-        state.files.forEach((f) => { filesObj[f.name] = f.content; });
+        const originalsObj = {};
+        const changedAreas = [];
+        state.files.forEach((f) => {
+          filesObj[f.name] = f.content;
+          originalsObj[f.name] = f.original ?? f.content;
+          if (f.dirty || (f.original !== undefined && f.content !== f.original)) {
+            changedAreas.push({
+              path: f.name,
+              language: f.language,
+              reason: f.changeReason || 'Updated',
+              updatedAt: f.updatedAt || new Date().toISOString(),
+            });
+          }
+        });
         store[state.projectId] = {
           id: state.projectId,
           name: state.projectName,
           lastRepo: state.lastRepo,
           active: state.active,
           files: filesObj,
+          originals: originalsObj,
+          changedAreas,
           updatedAt: new Date().toISOString(),
         };
         localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+        renderRecentProjectsStrip();
       } catch {
         // Ignore quota limits for oversized repos
       }
-    }, 400);
+    };
+    clearTimeout(state.saveTimer);
+    if (immediate) doSave();
+    else state.saveTimer = setTimeout(doSave, 300);
   }
 
   function loadSavedProject(projectId) {
@@ -154,8 +177,22 @@ print(calculate_total([]))
     $('undoAiBtn').classList.add('hidden');
     state.files.clear();
 
+    const originalsMap = proj.originals || {};
+    const changedMeta = new Map((proj.changedAreas || []).map((c) => [c.path, c]));
     const entries = Object.entries(proj.files || {});
-    entries.forEach(([path, content]) => openFile(path, content, false));
+    entries.forEach(([path, content]) => {
+      const origVal = Object.prototype.hasOwnProperty.call(originalsMap, path) ? originalsMap[path] : content;
+      const meta = changedMeta.get(path);
+      state.files.set(path, {
+        name: path,
+        content: String(content ?? ''),
+        original: String(origVal ?? ''),
+        language: langFor(path),
+        dirty: String(content ?? '') !== String(origVal ?? ''),
+        changeReason: meta?.reason || '',
+        updatedAt: meta?.updatedAt || proj.updatedAt || '',
+      });
+    });
     if (entries.length) {
       const nextActive = proj.active && state.files.has(proj.active) ? proj.active : entries[0][0];
       activateFile(nextActive);
@@ -243,12 +280,12 @@ print(calculate_total([]))
 
   async function triggerHandsFreeRepoOnboarding(sourceLabel = 'repository') {
     if (!state.handsFree || !state.files.size) return;
-    showTerminal();
-    logTerminal(`⚡ Hands-Free Studio: Auto-scanning ${sourceLabel} (${state.files.size} files) for bugs & broken imports...`, 'ai');
+    logTerminal(`⚡ Auto-scanning ${sourceLabel} (${state.files.size} files) for bugs & broken imports...`, 'ai');
 
-    setPhoneManagerProgress(true, 'Auto-scanning & repairing project bugs...', 45);
-    await runRepoAction('fix', `Automatically audit and fix cross-file bugs, syntax issues, broken imports, and runtime edge cases in ${sourceLabel}.`);
-    setPhoneManagerProgress(false, 'Scan Complete', 100);
+    setPhoneManagerProgress(true, 'Auto-fixing project bugs on load...', 45);
+    await runRepoAction('fix', `Automatically audit and fix cross-file bugs, syntax issues, broken imports, and runtime edge cases in ${sourceLabel}.`, { stayOnCurrentView: true, changeReason: 'Auto-Fix on Repo Load' });
+    persistCurrentProject(true);
+    setPhoneManagerProgress(false, 'Auto-Fix Saved', 100);
 
     // Step 2: Analyze project contextually & propose tailored upgrade dialog box
     await proposeContextualProjectUpgrade(sourceLabel);
@@ -306,9 +343,7 @@ print(calculate_total([]))
         onProceed: async () => {
           const customFocus = recs.join('; ');
           await runRepoAction(actionMode, `Apply these contextual improvements: ${customFocus}`);
-          if (role === 'autopilot') {
-            openDownloadZipModal();
-          }
+          persistCurrentProject(true);
         },
       });
     } catch {
@@ -375,40 +410,38 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   async function runHandsFreeAutopilot(customGoal = '') {
-    showTerminal();
     if (!state.files.size) {
       const idea = customGoal || 'Build a modern, responsive, production-ready web application with clean architecture and error handling';
-      logTerminal(`⚡ Studio Autopilot [Creator]: Generating project from "${idea}"...`, 'ai');
+      logTerminal(`⚡ Generating project from "${idea}"...`, 'ai');
       startNewProject('studio-autopilot-app');
       await runRepoAction('generate', idea);
       if (state.files.size) {
-        await runRepoAction('transform', 'Apply world-class UI/UX polish, accessibility, validation, and performance optimization.');
+        await runRepoAction('transform', 'Apply world-class UI/UX polish, accessibility, validation, and performance optimization.', { changeReason: 'UI/UX Polish' });
       }
-      openDownloadZipModal();
+      persistCurrentProject(true);
       return;
     }
 
-    logTerminal('⚡ Project Boost: Step 1/3 (Bug Scan & Repair) → Step 2/3 (UI/UX Polish) → Step 3/3 (Code Boost)...', 'ai');
-    setPhoneManagerProgress(true, '1/3 Scanning & repairing bugs...', 24);
-    await runRepoAction('fix', customGoal || 'Fix cross-file bugs, broken imports, syntax errors, and edge cases.');
-    setPhoneManagerProgress(true, '2/3 Applying UI/UX & design polish...', 62);
-    await runRepoAction('transform', customGoal || 'Elevate UI/UX polish, responsive design, modularity, and error handling.');
-    setPhoneManagerProgress(true, '3/3 Boosting speed & cleaning code...', 90);
-    await runRepoAction('improve', 'Optimize runtime performance, remove dead code, and strengthen structure.');
-    setPhoneManagerProgress(false, 'Optimization Complete', 100);
-    openDownloadZipModal();
+    logTerminal('⚡ Running Full Polish: Step 1/3 (Fix Issues) → Step 2/3 (UI/UX Polish) → Step 3/3 (Optimize Code)...', 'ai');
+    setPhoneManagerProgress(true, '1/3 Fixing issues...', 25);
+    await runRepoAction('fix', customGoal || 'Fix cross-file bugs, broken imports, syntax errors, and edge cases.', { stayOnCurrentView: true, changeReason: 'Auto-Fix' });
+    setPhoneManagerProgress(true, '2/3 Applying UI & design polish...', 62);
+    await runRepoAction('transform', customGoal || 'Elevate UI/UX polish, responsive design, modularity, and error handling.', { stayOnCurrentView: true, changeReason: 'UI & Design Polish' });
+    setPhoneManagerProgress(true, '3/3 Optimizing code...', 90);
+    await runRepoAction('improve', 'Optimize runtime performance, remove dead code, and strengthen structure.', { stayOnCurrentView: true, changeReason: 'Code Optimization' });
+    setPhoneManagerProgress(false, 'All changes saved', 100);
+    persistCurrentProject(true);
+    if (state.studioView === 'architecture') renderArchitectureView();
   }
 
-  // ── Multi-Tab Studio Workspace Views (Architecture / Web View / Code Editor / Diff Viewer) ──
+  // ── Multi-Tab Studio Workspace Views (Overview & Architecture / Web View / Code Editor / History) ──
   function setStudioView(viewName) {
-    const allowed = new Set(['architecture', 'webview', 'editor', 'diff']);
+    const allowed = new Set(['architecture', 'webview', 'editor', 'history']);
     const next = allowed.has(viewName) ? viewName : 'architecture';
     state.studioView = next;
 
     const hasProject = state.files.size > 0;
     $('studioTabsBar')?.classList.toggle('hidden', !hasProject);
-    $('navToolMenus')?.classList.toggle('hidden', !hasProject);
-    $('pathSwitcherWrap')?.classList.toggle('hidden', !hasProject);
 
     document.querySelectorAll('.studio-tab[data-studio-view]').forEach((btn) => {
       const isMatch = btn.dataset.studioView === next;
@@ -419,26 +452,28 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if (!hasProject) {
       $('architectureView')?.classList.add('hidden');
       $('webViewPane')?.classList.add('hidden');
-      $('diffViewPane')?.classList.add('hidden');
+      $('historyViewPane')?.classList.add('hidden');
       $('editorSplitView')?.classList.remove('hidden');
       $('fileDrawer')?.classList.add('hidden');
+      $('aiTerminalDrawer')?.classList.add('hidden');
       return;
     }
 
     $('architectureView')?.classList.toggle('hidden', next !== 'architecture');
     $('webViewPane')?.classList.toggle('hidden', next !== 'webview');
     $('editorSplitView')?.classList.toggle('hidden', next !== 'editor');
-    $('diffViewPane')?.classList.toggle('hidden', next !== 'diff');
+    $('historyViewPane')?.classList.toggle('hidden', next !== 'history');
 
-    // Show file drawer only in Code Editor view
+    // File Explorer and AI Terminal open ONLY in Code Editor view!
     $('fileDrawer')?.classList.toggle('hidden', next !== 'editor');
+    $('aiTerminalDrawer')?.classList.toggle('hidden', next !== 'editor');
 
     if (next === 'architecture') {
       renderArchitectureView();
     } else if (next === 'webview') {
       renderFullWebView();
-    } else if (next === 'diff') {
-      renderDiffViewer();
+    } else if (next === 'history') {
+      renderHistoryView();
     } else if (next === 'editor') {
       requestAnimationFrame(() => state.editor?.layout());
     }
@@ -499,25 +534,25 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
 
     if ($('cleanStatePill')) {
       $('cleanStatePill').textContent = modifiedFiles.length
-        ? `${modifiedFiles.length} file${modifiedFiles.length === 1 ? '' : 's'} updated`
+        ? `${modifiedFiles.length} file${modifiedFiles.length === 1 ? '' : 's'} saved`
         : 'Ready';
     }
     if ($('cleanStackPill')) $('cleanStackPill').textContent = topLangs;
-    if ($('cleanFixTag')) $('cleanFixTag').textContent = modifiedFiles.length ? `${modifiedFiles.length} updated` : 'Auto';
-    if ($('cleanOptTag')) $('cleanOptTag').textContent = modifiedFiles.length ? 'Applied' : 'Clean';
+    if ($('cleanFixTag')) $('cleanFixTag').textContent = modifiedFiles.length ? `${modifiedFiles.length} saved` : 'Auto';
+    if ($('cleanOptTag')) $('cleanOptTag').textContent = modifiedFiles.length ? 'Saved' : 'Clean';
 
     $('archProjectTitle').textContent = state.lastRepo?.label || state.projectName || 'Workspace Project';
     if (state.archOverviewData?.summary) {
       $('archProjectSummary').textContent = state.archOverviewData.summary;
     } else {
       $('archProjectSummary').textContent =
-        `${allFiles.length} files across ${folders.size} folders. Switch between Overview, Web View, Code Editor, and Diff Viewer above.`;
+        `${allFiles.length} files across ${folders.size} folders. Switch between Overview, Web View, Code Editor, and History above.`;
     }
 
     $('archMetricsGrid').innerHTML = [
       { label: 'Files', val: allFiles.length },
       { label: 'Folders', val: folders.size },
-      { label: 'Modified', val: modifiedFiles.length },
+      { label: 'Changed Areas', val: modifiedFiles.length },
       { label: 'Stack', val: topLangs },
     ].map((m) =>
       `<div class="arch-metric-card"><div class="m-label">${esc(m.label)}</div><div class="m-val">${esc(m.val)}</div></div>`
@@ -561,23 +596,35 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
       ).join('');
   }
 
-  function hasStaticWebEntry() {
-    return [...state.files.values()].some((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
-  }
-
-  function buildCombinedWebHtml(useOriginal = false) {
-    const htmlFiles = [...state.files.values()].filter((x) => x.language === 'html' && !x.name.toLowerCase().startsWith('templates/'));
-    const entryHtml = htmlFiles.find((x) => x.name.toLowerCase() === 'index.html') || htmlFiles[0];
-    if (!entryHtml) {
-      return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>This project does not contain a root <code>index.html</code> file. Switch to <strong>Code Diff</strong> or <strong>Code Editor</strong> to inspect source files.</p></div>`;
+  function buildCombinedWebHtmlFromDict(filesDict, originalsDict = null, useOriginal = false) {
+    const entries = Object.entries(filesDict || {});
+    const htmlEntries = entries.filter(([name]) => /\.(html|htm)$/i.test(name) && !name.toLowerCase().startsWith('templates/'));
+    const entry = htmlEntries.find(([name]) => name.toLowerCase() === 'index.html') || htmlEntries[0];
+    if (!entry) {
+      return `<div style="font-family:system-ui;padding:24px;color:#222"><h3>No static HTML entry point found</h3><p>Switch to <strong>Code Editor + Diff Split</strong> to inspect source files.</p></div>`;
     }
-    const pick = (f) => (useOriginal ? (f.original ?? f.content) : f.content);
-    let html = pick(entryHtml);
-    const css = [...state.files.values()].filter((x) => x.language === 'css').map((x) => `<style>${pick(x)}</style>`).join('\n');
-    const js = [...state.files.values()].filter((x) => x.language === 'javascript').map((x) => `<script>${pick(x).replace(/<\/script/gi, '<\/script')}</script>`).join('\n');
+    const pick = (name, curContent) => {
+      if (useOriginal && originalsDict && Object.prototype.hasOwnProperty.call(originalsDict, name)) {
+        return originalsDict[name];
+      }
+      return curContent;
+    };
+    let html = pick(entry[0], entry[1]);
+    const css = entries.filter(([name]) => /\.(css|scss)$/i.test(name)).map(([n, c]) => `<style>${pick(n, c)}</style>`).join('\n');
+    const js = entries.filter(([name]) => /\.(js|mjs|cjs)$/i.test(name)).map(([n, c]) => `<script>${pick(n, c).replace(/<\/script/gi, '<\/script')}</script>`).join('\n');
     html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${css}</head>`) : `${css}${html}`;
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${js}</body>`) : `${html}${js}`;
     return html;
+  }
+
+  function buildCombinedWebHtml(useOriginal = false) {
+    const filesDict = {};
+    const originalsDict = {};
+    state.files.forEach((f) => {
+      filesDict[f.name] = f.content;
+      originalsDict[f.name] = f.original ?? f.content;
+    });
+    return buildCombinedWebHtmlFromDict(filesDict, originalsDict, useOriginal);
   }
 
   function renderFullWebView() {
@@ -588,7 +635,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('webViewEntryLabel')) {
       $('webViewEntryLabel').textContent = entryHtml ? entryHtml.name : 'No index.html';
     }
-    frame.srcdoc = buildCombinedWebHtml();
+    frame.srcdoc = buildCombinedWebHtml(false);
   }
 
   function computeLineDiff(origText, modText) {
@@ -624,66 +671,99 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     return { origHtml: origRows.join(''), modHtml: modRows.join(''), added, removed };
   }
 
-  function setDiffMode(mode) {
-    const canVisual = hasStaticWebEntry();
-    const resolved = mode === 'visual' && canVisual ? 'visual' : 'code';
-    state.diffMode = resolved;
+  // ── History View State & Renderer (Projects -> Changed Areas -> Web View / Code Editor + Diff Split) ──
+  const historyUiState = {
+    selectedProjectId: null,
+    selectedFilePath: null,
+    subView: 'split', // 'split' (Code Editor + Diff Viewer) | 'webview'
+  };
 
-    $('diffVisualModeBtn')?.classList.toggle('active', resolved === 'visual');
-    $('diffCodeModeBtn')?.classList.toggle('active', resolved === 'code');
-    if ($('diffVisualModeBtn')) {
-      $('diffVisualModeBtn').disabled = !canVisual;
-      $('diffVisualModeBtn').style.opacity = canVisual ? '1' : '0.45';
-    }
-
-    $('diffWebWrap')?.classList.toggle('hidden', resolved !== 'visual');
-    $('diffBodyWrap')?.classList.toggle('hidden', resolved !== 'code');
-    if ($('diffFileSelect')) {
-      $('diffFileSelect').classList.toggle('hidden', resolved === 'visual');
-    }
+  function setHistorySubView(sub) {
+    historyUiState.subView = sub === 'webview' ? 'webview' : 'split';
+    $('histSubWebBtn')?.classList.toggle('active', historyUiState.subView === 'webview');
+    $('histSubSplitBtn')?.classList.toggle('active', historyUiState.subView === 'split');
+    $('historyWebSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'webview');
+    $('historySplitSubPane')?.classList.toggle('hidden', historyUiState.subView !== 'split');
   }
 
-  function renderDiffViewer(preferredPath = null) {
-    const select = $('diffFileSelect');
-    const origPre = $('diffOriginalPre');
-    const modPre = $('diffModifiedPre');
-    const statsEl = $('diffStatsBadge');
-    if (!select || !origPre || !modPre) return;
+  function renderHistoryView() {
+    persistCurrentProject(true);
+    const store = readSavedProjects();
+    const projects = Object.values(store)
+      .filter((p) => Object.keys(p.files || {}).length > 0)
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 
-    // Auto-select Visual Web Diff for web projects unless user explicitly chose Code Diff
-    setDiffMode(state.diffMode || (hasStaticWebEntry() ? 'visual' : 'code'));
+    if ($('historyProjectCount')) $('historyProjectCount').textContent = String(projects.length);
 
-    // Always render side-by-side Original vs Transformed live web frames if HTML exists
-    if (hasStaticWebEntry() && $('diffOrigWebFrame') && $('diffModWebFrame')) {
-      $('diffOrigWebFrame').srcdoc = buildCombinedWebHtml(true);
-      $('diffModWebFrame').srcdoc = buildCombinedWebHtml(false);
-    }
-
-    const modifiedFiles = [...state.files.values()].filter((f) => f.dirty);
-    if (!modifiedFiles.length) {
-      select.innerHTML = '<option value="">No modified files yet</option>';
-      origPre.innerHTML = '<div class="diff-line"><span class="ln">-</span><span>No changes to compare yet. Run Optimize &amp; Boost or UI/UX Polish to generate diffs.</span></div>';
-      modPre.innerHTML = '';
-      if (statsEl) statsEl.textContent = '0 changes';
+    if (!projects.length) {
+      if ($('historyProjectList')) $('historyProjectList').innerHTML = '<div class="t-entry sys" style="padding:10px">No project history yet.</div>';
       return;
     }
 
-    const currentPick = preferredPath && modifiedFiles.some((f) => f.name === preferredPath)
-      ? preferredPath
-      : (modifiedFiles.some((f) => f.name === select.value) ? select.value : modifiedFiles[0].name);
+    if (!historyUiState.selectedProjectId || !store[historyUiState.selectedProjectId]) {
+      historyUiState.selectedProjectId = store[state.projectId] ? state.projectId : projects[0].id;
+    }
 
-    select.innerHTML = modifiedFiles
-      .map((f) => `<option value="${esc(f.name)}" ${f.name === currentPick ? 'selected' : ''}>${esc(f.name)}</option>`)
-      .join('');
+    const selectedProj = store[historyUiState.selectedProjectId];
+    $('historyProjectList').innerHTML = projects.map((p) => {
+      const chCount = (p.changedAreas || []).length;
+      const fCount = Object.keys(p.files || {}).length;
+      const isCurrent = p.id === selectedProj.id;
+      return `<button type="button" class="history-proj-item ${isCurrent ? 'active' : ''}" data-hist-proj="${esc(p.id)}">` +
+        `<strong>${esc(p.name)}</strong>` +
+        `<small>${fCount} files • ${chCount} changed area${chCount === 1 ? '' : 's'}</small>` +
+        `</button>`;
+    }).join('');
 
-    const target = state.files.get(currentPick) || modifiedFiles[0];
-    const diff = computeLineDiff(target.original, target.content);
-    origPre.innerHTML = diff.origHtml;
-    modPre.innerHTML = diff.modHtml;
-    if (statsEl) {
-      statsEl.textContent = state.diffMode === 'visual'
-        ? `${modifiedFiles.length} file(s) upgraded`
-        : `+${diff.added} / -${diff.removed} lines`;
+    if ($('historySelectedProjTitle')) {
+      $('historySelectedProjTitle').textContent = `${selectedProj.name} — History`;
+    }
+
+    // Build Changed Areas list for selected project (fallback to all files if none modified yet)
+    const filesObj = selectedProj.files || {};
+    const originalsObj = selectedProj.originals || {};
+    const allPaths = Object.keys(filesObj).sort((a, b) => a.localeCompare(b));
+    const changedAreas = (selectedProj.changedAreas && selectedProj.changedAreas.length)
+      ? selectedProj.changedAreas
+      : allPaths.filter((p) => originalsObj[p] !== undefined && filesObj[p] !== originalsObj[p]).map((p) => ({ path: p, reason: 'Modified' }));
+
+    const areaList = changedAreas.length
+      ? changedAreas
+      : allPaths.slice(0, 12).map((p) => ({ path: p, reason: 'Unchanged' }));
+
+    if (!historyUiState.selectedFilePath || !Object.prototype.hasOwnProperty.call(filesObj, historyUiState.selectedFilePath)) {
+      historyUiState.selectedFilePath = areaList[0]?.path || allPaths[0] || null;
+    }
+
+    $('historyChangedAreasList').innerHTML = areaList.map((item) => {
+      const isSel = item.path === historyUiState.selectedFilePath;
+      return `<button type="button" class="hist-area-pill ${isSel ? 'active' : ''}" data-hist-file="${esc(item.path)}">` +
+        `<span>${esc(item.path)}</span>` +
+        `<small style="opacity:0.75">[${esc(item.reason || 'Updated')}]</small>` +
+        `</button>`;
+    }).join('');
+
+    setHistorySubView(historyUiState.subView);
+
+    // Populate Web View frames for selected project
+    if ($('histOrigWebFrame') && $('histModWebFrame')) {
+      $('histOrigWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, true);
+      $('histModWebFrame').srcdoc = buildCombinedWebHtmlFromDict(filesObj, originalsObj, false);
+    }
+
+    // Populate Code Editor + Diff Viewer Split for selected Changed Area file
+    const targetPath = historyUiState.selectedFilePath;
+    if (targetPath && Object.prototype.hasOwnProperty.call(filesObj, targetPath)) {
+      const curCode = filesObj[targetPath] ?? '';
+      const origCode = Object.prototype.hasOwnProperty.call(originalsObj, targetPath) ? originalsObj[targetPath] : curCode;
+      if ($('histEditorFileLabel')) $('histEditorFileLabel').textContent = `CODE EDITOR — ${targetPath}`;
+      if ($('histDiffHeaderLabel')) $('histDiffHeaderLabel').textContent = `DIFF VIEWER — ${targetPath}`;
+      if ($('histCodeTextarea')) $('histCodeTextarea').value = curCode;
+
+      const diff = computeLineDiff(origCode, curCode);
+      if ($('diffOriginalPre')) $('diffOriginalPre').innerHTML = diff.origHtml;
+      if ($('diffModifiedPre')) $('diffModifiedPre').innerHTML = diff.modHtml;
+      if ($('histDiffStatsBadge')) $('histDiffStatsBadge').textContent = `+${diff.added} / -${diff.removed} lines`;
     }
   }
 
@@ -1049,9 +1129,13 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     };
     fileObj.dirty = fileObj.content !== fileObj.original;
     state.files.set(name, fileObj);
-    if (state.files.size > 1) $('fileDrawer').classList.remove('hidden');
-    if (activate) activateFile(name);
-    else renderTabsAndFiles();
+    if (state.files.size > 1 && state.studioView === 'editor') $('fileDrawer').classList.remove('hidden');
+    if (activate) {
+      activateFile(name);
+      if (state.files.size === 1) setStudioView('editor');
+    } else {
+      renderTabsAndFiles();
+    }
     persistCurrentProject();
   }
 
@@ -1240,7 +1324,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
   }
 
   // ── Whole-Project AI Actions: Generate, Transform, Improve, Fix, Overview, Audit, Update ──
-  async function runRepoAction(mode = 'overview', instruction = '') {
+  async function runRepoAction(mode = 'overview', instruction = '', opts = {}) {
     showTerminal();
     if (mode !== 'generate' && !state.files.size) {
       logTerminal('Create a new project or import files/GitHub repo first.', 'err');
@@ -1307,11 +1391,23 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         state.previousRepoSnapshot = snapshot;
         state.previousCode = null;
 
+        const reasonLabel = opts.changeReason || ({
+          fix: 'Auto-Fix',
+          transform: 'UI & Design Polish',
+          improve: 'Optimize Code',
+          security: 'Security Review',
+          update: 'Project Update',
+          generate: 'Generated',
+        }[mode] || 'Updated');
+        const nowIso = new Date().toISOString();
+
         updates.forEach(([path, newContent]) => {
           const existing = state.files.get(path);
           if (existing) {
             existing.content = newContent;
             existing.dirty = newContent !== existing.original;
+            existing.changeReason = reasonLabel;
+            existing.updatedAt = nowIso;
             if (state.active === path && state.editor) {
               state.suppressChange = true;
               state.editor.setValue(newContent);
@@ -1324,6 +1420,8 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
               original: mode === 'generate' ? newContent : '',
               language: langFor(path),
               dirty: mode !== 'generate',
+              changeReason: reasonLabel,
+              updatedAt: nowIso,
             });
           }
         });
@@ -1335,9 +1433,12 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         refreshPreview();
         if (state.studioView === 'webview') renderFullWebView();
         if (state.studioView === 'architecture') renderArchitectureView();
-        persistCurrentProject();
+        if (state.studioView === 'history') renderHistoryView();
+        persistCurrentProject(true);
         $('undoAiBtn').classList.remove('hidden');
-        setStudioView('diff');
+        if (!opts.stayOnCurrentView && state.studioView !== 'architecture') {
+          setStudioView('history');
+        }
         logTerminal(
           `Updated ${updates.length} project file(s):\n` +
             updates.map(([p]) => `  ✔ ${p}`).join('\n') +
@@ -1692,7 +1793,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         }
         if (cmd === 'run-code') runActiveFile();
         if (cmd === 'clear-terminal') $('terminalLog').innerHTML = '';
-        if (cmd === 'open-terminal') { showTerminal(); $('terminalInput').focus(); }
+        if (cmd === 'open-terminal') { showTerminal(true); $('terminalInput').focus(); }
         if (cmd === 'open-settings') $('settingsModal').classList.remove('hidden');
       }
 
@@ -1768,10 +1869,22 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
         setStudioView('editor');
       }
 
-      const diffModeBtn = e.target.closest('[data-diff-mode]');
-      if (diffModeBtn) {
-        state.diffMode = diffModeBtn.dataset.diffMode;
-        renderDiffViewer();
+      const histProjBtn = e.target.closest('[data-hist-proj]');
+      if (histProjBtn) {
+        historyUiState.selectedProjectId = histProjBtn.dataset.histProj;
+        historyUiState.selectedFilePath = null;
+        renderHistoryView();
+      }
+
+      const histFileBtn = e.target.closest('[data-hist-file]');
+      if (histFileBtn) {
+        historyUiState.selectedFilePath = histFileBtn.dataset.histFile;
+        renderHistoryView();
+      }
+
+      const histSubBtn = e.target.closest('[data-hist-subview]');
+      if (histSubBtn) {
+        setHistorySubView(histSubBtn.dataset.histSubview);
       }
 
       const vpBtn = e.target.closest('[data-viewport]');
@@ -1850,35 +1963,46 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
     if ($('studioQuickZipBtn')) $('studioQuickZipBtn').onclick = () => openDownloadZipModal();
     if ($('refreshArchBtn')) $('refreshArchBtn').onclick = () => runRepoAction('overview');
     if ($('refreshWebViewBtn')) $('refreshWebViewBtn').onclick = () => renderFullWebView();
-    if ($('diffFileSelect')) $('diffFileSelect').onchange = (e) => renderDiffViewer(e.target.value);
-    if ($('diffDownloadZipBtn')) $('diffDownloadZipBtn').onclick = () => openDownloadZipModal();
-    if ($('acceptFileDiffBtn')) {
-      $('acceptFileDiffBtn').onclick = () => {
-        const path = $('diffFileSelect')?.value;
-        const f = path ? state.files.get(path) : null;
-        if (!f) return;
-        f.original = f.content;
-        f.dirty = false;
-        renderTabsAndFiles();
-        renderDiffViewer();
-        persistCurrentProject();
+    if ($('histDownloadZipBtn')) $('histDownloadZipBtn').onclick = () => openDownloadZipModal();
+    if ($('histOpenInEditorBtn')) {
+      $('histOpenInEditorBtn').onclick = () => {
+        if (historyUiState.selectedProjectId && historyUiState.selectedProjectId !== state.projectId) {
+          loadSavedProject(historyUiState.selectedProjectId);
+        }
+        if (historyUiState.selectedFilePath && state.files.has(historyUiState.selectedFilePath)) {
+          activateFile(historyUiState.selectedFilePath);
+        }
+        setStudioView('editor');
       };
     }
-    if ($('revertFileDiffBtn')) {
-      $('revertFileDiffBtn').onclick = () => {
-        const path = $('diffFileSelect')?.value;
-        const f = path ? state.files.get(path) : null;
-        if (!f) return;
-        f.content = f.original;
-        f.dirty = false;
-        if (state.active === path && state.editor) {
-          state.suppressChange = true;
-          state.editor.setValue(f.content);
-          state.suppressChange = false;
+    if ($('histSaveCodeBtn')) {
+      $('histSaveCodeBtn').onclick = () => {
+        const projId = historyUiState.selectedProjectId;
+        const path = historyUiState.selectedFilePath;
+        const newVal = $('histCodeTextarea')?.value ?? '';
+        if (!projId || !path) return;
+
+        if (projId === state.projectId && state.files.has(path)) {
+          const f = state.files.get(path);
+          f.content = newVal;
+          f.dirty = newVal !== f.original;
+          f.changeReason = 'Manual History Edit';
+          f.updatedAt = new Date().toISOString();
+          if (state.active === path && state.editor) {
+            state.suppressChange = true;
+            state.editor.setValue(newVal);
+            state.suppressChange = false;
+          }
+          renderTabsAndFiles();
+          persistCurrentProject(true);
+        } else {
+          const store = readSavedProjects();
+          if (store[projId]?.files) {
+            store[projId].files[path] = newVal;
+            localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(store));
+          }
         }
-        renderTabsAndFiles();
-        renderDiffViewer();
-        persistCurrentProject();
+        renderHistoryView();
       };
     }
     if ($('downloadUpdatedZipBtn')) {
@@ -1974,7 +2098,7 @@ ${errors.map((e) => `Line ${e.line || '?'}: ${e.message}`).join('\n')}`);
           }
         });
         renderTabsAndFiles();
-        if (state.studioView === 'diff') renderDiffViewer();
+        if (state.studioView === 'history') renderHistoryView();
         if (state.studioView === 'architecture') renderArchitectureView();
         if (state.studioView === 'webview') renderFullWebView();
         persistCurrentProject();

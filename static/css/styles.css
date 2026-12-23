@@ -1079,3 +1079,180 @@ button { border: 0; background: transparent; cursor: pointer; }
   border: 0;
   background: #ffffff;
 }
+
+
+/* ── Project History View (Projects -> Changed Areas -> Web View / Code Editor + Diff Split) ── */
+.history-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.history-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.history-projects-col {
+  width: 230px;
+  flex: none;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.history-col-head {
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.history-project-list {
+  flex: 1;
+  overflow: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.history-proj-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+}
+.history-proj-item:hover {
+  background: var(--surface2);
+  color: var(--text);
+}
+.history-proj-item.active {
+  background: var(--surface2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.history-proj-item strong {
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-proj-item small {
+  font: 10px var(--mono);
+  color: var(--muted);
+}
+.history-main-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history-topbar {
+  height: 34px;
+  flex: none;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.history-topbar-left, .history-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.history-changes-bar {
+  min-height: 34px;
+  flex: none;
+  padding: 5px 12px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+}
+.history-changes-label {
+  font: 600 10.5px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.history-changed-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.hist-area-pill {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font: 11px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.hist-area-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.hist-area-pill.active {
+  border-color: var(--good);
+  background: rgba(85, 209, 135, 0.12);
+  color: var(--good);
+}
+.history-subpane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.history-split-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 0.95fr 1.25fr;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .history-split-grid { grid-template-columns: 1fr; }
+}
+.history-editor-pane, .history-diff-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+.history-diff-pane {
+  border-right: 0;
+}
+.hist-code-textarea {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  padding: 12px 14px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1.55 var(--mono);
+  tab-size: 4;
+}
