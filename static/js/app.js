@@ -744,6 +744,9 @@ print(calculate_total([]))
       if (data.recommendations?.length) {
         logTerminal('Recommendations:\n' + data.recommendations.map((r) => `  * ${r}`).join('\n'), 'sys');
       }
+      if (data.notes?.length) {
+        logTerminal('Notes:\n' + data.notes.map((n) => `  • ${n}`).join('\n'), 'sys');
+      }
 
       const updates = data.updated_files && typeof data.updated_files === 'object' ? Object.entries(data.updated_files) : [];
       if (updates.length) {
